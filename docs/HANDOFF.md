@@ -1,6 +1,6 @@
 # Handoff
 
-- Current milestone and part: M4, Part B security fixes, after Part A audit.
+- Current milestone and part: M4, Part C (README and repo hygiene), after Part B was committed.
 - SEC-07 implementation: POST bodies are counted as received, capped at 16 KiB, after rate limiting and before route parsing; oversize response is friendly 413.
 - SEC-08 implementation: `Settings.enable_docs` controls docs routes and defaults to false. `.env.example` documents the local-only opt-in.
 - SEC-04 implementation: TMDB poster paths accept only `/name.jpg`, `/name.png`, or `/name.webp`; invalid paths become null.
@@ -13,6 +13,9 @@
 - Added but not runtime-verified tests: body cap, docs-route toggle, poster-path validation, and X-Frame-Options.
 - Full suite: collected 345 tests but stalled at `tests/test_api.py::test_recommend_returns_five_cards_with_the_documented_fields`; stopped at 120 seconds.
 - The focused faulthandler trace points to Windows asyncio self-pipe creation blocking in `socket.accept`, before request handling.
-- Exact next step: investigate the Windows asyncio/TestClient startup stall, then rerun `\.venv\Scripts\python.exe -m pytest -x -v --durations=5` and verify the Part B tests.
+- Part C: README added with local PowerShell setup, test command, Render settings, health check, and v4 token instructions. It documents Render's full-patch `PYTHON_VERSION` requirement and the repo's `3.14` `.python-version`. TASKS marks only the README and repository secret-history checks as verified; deployment remains unchecked.
+- Repo hygiene check found no committed `.env` path or JWT-like token in Git history. The legacy v3 key variable name is absent from project sources; `TASKS.md` names `TMDB_READ_ACCESS_TOKEN` for Render.
+- `.opencode/agant/orchestrator.md` remains a tracked non-app file; it was reviewed and left unchanged.
+- Exact next step: review the Part C diff, then investigate the Windows asyncio/TestClient startup stall and rerun `\.venv\Scripts\python.exe -m pytest -x -v --durations=5` before marking Part B runtime-verified.
 - Local development docs: add `ENABLE_DOCS=true` to `.env`; leave it unset in production.
-- No accepted risks recorded. No git state commands that mutate the repository were run.
+- Part C changes are uncommitted for review. No production deployment or monitoring setup is verified.

@@ -108,9 +108,9 @@ Work one checkpoint at a time. After each one: run tests, verify by hand, review
 - [ ] Manual code review: read `git diff` of the whole project, remove dead code
 - [ ] Security audit with the AI (inputs, rate limit, key exposure, XSS, error messages, dependencies)
 - [ ] Fix all findings, re-run tests, commit: "Security audit fixes"
-- [ ] Confirm no `.env` or key anywhere in git history (check with `git log -p` search or a secret scanner), and no token in any URL or log line
-- [ ] `README.md`: what it is, run, test, deploy, how to get a TMDB v4 read access token
-- [ ] Deploy on Render (build command, start command, `TMDB_READ_ACCESS_TOKEN` holding the v4 token and `PYTHON_VERSION=3.14` as env vars)
+- [x] Confirm no `.env` or key anywhere in git history (check with `git log -p` search or a secret scanner), and no token in any URL or log line
+- [x] `README.md`: what it is, run, test, deploy, how to get a TMDB v4 read access token
+- [ ] Deploy on Render (build command, start command, `TMDB_READ_ACCESS_TOKEN` (the v4 token), and Python 3.14 via `.python-version` or a fully qualified `PYTHON_VERSION=3.14.x`)
 - [ ] Start command must not use `--proxy-headers --forwarded-allow-ips="*"`; the app parses proxy headers itself
 - [ ] Manual test on production (see checklist below)
 - [ ] Browser network tab check: no API key visible

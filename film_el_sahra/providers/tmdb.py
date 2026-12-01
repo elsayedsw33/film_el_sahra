@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Literal
@@ -503,9 +504,11 @@ def _year(value: Any) -> int | None:
 
 
 def _poster_path(value: Any) -> str | None:
-    if not isinstance(value, str) or not value.strip():
+    if not isinstance(value, str):
         return None
-    return value if value.startswith("/") else f"/{value}"
+    if re.fullmatch(r"/[A-Za-z0-9_-]+\.(?:jpg|png|webp)", value):
+        return value
+    return None
 
 
 def _genre_ids(value: Any) -> tuple[int, ...]:

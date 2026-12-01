@@ -37,6 +37,7 @@ def _assert_common_security_headers(headers: Any) -> None:
     assert "frame-ancestors 'none'" in headers["Content-Security-Policy"]
     assert headers["X-Content-Type-Options"] == "nosniff"
     assert headers["Referrer-Policy"] == "no-referrer"
+    assert headers["X-Frame-Options"] == "DENY"
 
 
 def test_security_headers_and_cache_control_on_api_routes() -> None:

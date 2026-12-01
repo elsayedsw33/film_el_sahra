@@ -10,7 +10,6 @@ client, and nothing here logs the token.
 from __future__ import annotations
 
 import logging
-import os
 import random
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -24,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
 from film_el_sahra.cache import TTLCache
-from film_el_sahra.config import get_settings
+from film_el_sahra.config import REQUEST_BODY_MAX_BYTES, get_settings
 from film_el_sahra.moods import get_moods
 from film_el_sahra.providers.tmdb import (
     ProviderAuthError,
@@ -52,6 +51,11 @@ from film_el_sahra.schemas import (
 from film_el_sahra.services import recommender
 
 logger = logging.getLogger(__name__)
+REQUEST_BODY_TOO_LARGE_DETAIL = "Request body is too large. Maximum size is 16 KB."
+
+
+class RequestBodyTooLarge(Exception):
+    """Raised while receiving a POST body that exceeds the configured limit."""
 
 # ARCHITECTURE.md section 6. Ordered from most specific to the base class; the
 # lookup walks the exception's MRO, so a new subclass only needs a line here.
@@ -138,11 +142,7 @@ CSP_POLICY = (
     "frame-ancestors 'none'"
 )
 
-_ENABLE_DOCS = os.environ.get("ENABLE_DOCS", "true").strip().lower() not in {
-    "0",
-    "false",
-    "no",
-}
+_ENABLE_DOCS = get_settings().enable_docs
 
 app = FastAPI(
     title="Film El-Sahra",
@@ -169,6 +169,7 @@ def _apply_security_headers(response: Response, path: str) -> None:
     response.headers["Content-Security-Policy"] = CSP_POLICY
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Frame-Options"] = "DENY"
     if path.startswith("/static/"):
         response.headers.setdefault("Cache-Control", "public, max-age=3600")
     elif path == "/":
@@ -198,7 +199,28 @@ async def security_and_rate_limit_middleware(
             _apply_security_headers(response, path)
             return response
 
-    response = await call_next(request)
+    if request.method == "POST":
+        receive = request.receive
+        received_bytes = 0
+
+        async def receive_with_body_limit() -> Any:
+            nonlocal received_bytes
+            message = await receive()
+            if message["type"] == "http.request":
+                received_bytes += len(message.get("body", b""))
+                if received_bytes > REQUEST_BODY_MAX_BYTES:
+                    raise RequestBodyTooLarge
+            return message
+
+        request._receive = receive_with_body_limit
+
+    try:
+        response = await call_next(request)
+    except RequestBodyTooLarge:
+        response = JSONResponse(
+            status_code=413,
+            content={"detail": REQUEST_BODY_TOO_LARGE_DETAIL},
+        )
     _apply_security_headers(response, path)
     return response
 

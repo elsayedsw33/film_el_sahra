@@ -74,6 +74,9 @@ RATE_LIMIT_POST_PER_MIN = 30
 RATE_LIMIT_WINDOW_SECONDS = 60.0
 RATE_LIMIT_MAX_KEYS = 10_000
 
+# Maximum JSON request body accepted by any POST endpoint.
+REQUEST_BODY_MAX_BYTES = 16 * 1024
+
 
 class ConfigError(RuntimeError):
     """Raised when the app is misconfigured. Never contains the token."""
@@ -97,8 +100,8 @@ class Settings(BaseSettings):
         ),
     )
     enable_docs: bool = Field(
-        default=True,
-        description="Expose /docs, /redoc and /openapi.json. Set false in production.",
+        default=False,
+        description="Expose /docs, /redoc and /openapi.json for local development only.",
     )
 
     @field_validator("tmdb_read_access_token")

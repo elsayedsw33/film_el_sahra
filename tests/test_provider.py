@@ -150,6 +150,48 @@ def test_missing_poster_has_no_url(run_with_provider: Any) -> None:
     assert items[0].poster_url is None
 
 
+@pytest.mark.parametrize(
+    "poster_path", ["/abc123.jpg", "/abc_123.png", "/abc-123.webp"]
+)
+def test_valid_poster_path_formats_are_preserved(
+    run_with_provider: Any, poster_path: str
+) -> None:
+    handler, _ = recording_handler(
+        [json_response(discover_page(movie_result(poster_path=poster_path)))]
+    )
+
+    items = run_with_provider(
+        handler, lambda provider: provider.discover("movie", MOVIE_PARAMS)
+    )
+
+    assert items[0].poster_path == poster_path
+
+
+@pytest.mark.parametrize(
+    "poster_path",
+    [
+        "abc123.jpg",
+        "/../abc123.jpg",
+        "https://evil.example/a.jpg",
+        "/abc123.svg",
+        "/a/b.jpg",
+    ],
+)
+def test_invalid_poster_path_becomes_null(
+    run_with_provider: Any, poster_path: str
+) -> None:
+    handler, _ = recording_handler(
+        [json_response(discover_page(movie_result(poster_path=poster_path)))]
+    )
+
+    items = run_with_provider(
+        handler, lambda provider: provider.discover("movie", MOVIE_PARAMS)
+    )
+
+    assert items[0].poster_path is None
+    assert items[0].poster_url is None
+
+
 def test_missing_dates_and_overview_become_empty_values(
     run_with_provider: Any,
 ) -> None:

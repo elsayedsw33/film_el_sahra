@@ -13,6 +13,12 @@ def test_token_is_read_from_the_environment(fake_token: str) -> None:
     assert settings.tmdb_read_access_token.get_secret_value() == fake_token
 
 
+def test_docs_are_disabled_by_default(fake_token: str) -> None:
+    settings = Settings(_env_file=None, tmdb_read_access_token=fake_token)
+
+    assert settings.enable_docs is False
+
+
 def test_missing_token_fails_with_a_clear_message(
     monkeypatch: pytest.MonkeyPatch, tmp_path
 ) -> None:

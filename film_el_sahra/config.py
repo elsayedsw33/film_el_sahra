@@ -54,6 +54,13 @@ TMDB_RETRY_BACKOFF_SECONDS = 0.5
 # overview is missing. Cards past the cap keep the original language.
 ENGLISH_FALLBACK_MAX_CALLS = 5
 
+# Recommendation output.
+CARDS_PER_RESPONSE = 5
+# Surprise me samples from the best N ranked titles, so the pick still fits.
+SURPRISE_POOL_SIZE = 10
+# Pages fetched per mood query when page 1 cannot fill the response.
+MOOD_MAX_PAGES = 3
+
 
 class ConfigError(RuntimeError):
     """Raised when the app is misconfigured. Never contains the token."""

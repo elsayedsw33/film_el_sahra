@@ -10,10 +10,12 @@ client, and nothing here logs the token.
 from __future__ import annotations
 
 import logging
+import random
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Annotated
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
@@ -29,6 +31,8 @@ from film_el_sahra.providers.tmdb import (
     TMDBProvider,
     build_client,
 )
+from film_el_sahra.schemas import CardsResponse, RecommendRequest
+from film_el_sahra.services import recommender
 
 logger = logging.getLogger(__name__)
 
@@ -134,3 +138,34 @@ async def health() -> dict[str, str]:
     """Liveness check for monitoring. Never calls TMDB or reads the token."""
 
     return {"status": "ok"}
+
+
+@app.post("/recommend")
+async def recommend(
+    body: RecommendRequest,
+    http_request: Request,
+    provider: Annotated[TMDBProvider, Depends(get_provider)],
+) -> CardsResponse:
+    """Five cards for the chosen moods and filters."""
+
+    cards = await recommender.recommend(
+        provider, http_request.app.state.moods, body
+    )
+    return CardsResponse(cards=cards)
+
+
+@app.post("/surprise")
+async def surprise(
+    body: RecommendRequest,
+    http_request: Request,
+    provider: Annotated[TMDBProvider, Depends(get_provider)],
+) -> CardsResponse:
+    """One random card from the same ranked pool as ``/recommend``."""
+
+    cards = await recommender.recommend(
+        provider,
+        http_request.app.state.moods,
+        body,
+        rng=random.SystemRandom(),
+    )
+    return CardsResponse(cards=cards)

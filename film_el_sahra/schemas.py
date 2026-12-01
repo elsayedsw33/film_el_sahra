@@ -140,3 +140,23 @@ class SearchQuery(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     q: str = Field(min_length=2, max_length=100)
+
+
+class Card(BaseModel):
+    """One recommendation card, exactly the fields the PRD asks the UI to show."""
+
+    id: int
+    media_type: MediaType
+    title: str
+    year: int | None = None
+    rating: float
+    poster_url: str | None = None
+    overview: str
+    genres: list[str]
+    why: str
+
+
+class CardsResponse(BaseModel):
+    """Every card endpoint returns ``{"cards": [...]}``."""
+
+    cards: list[Card]

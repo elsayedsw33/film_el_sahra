@@ -3,7 +3,7 @@
 Read `PRD.md` for the full spec. This file holds only the rules and commands you need on every task.
 
 ## What this is
-A mobile-first, Arabic-first web app. The user picks type (Movie / TV / Both), 1 to 3 moods, and optional filters, then gets 5 recommendations from TMDB. No LLM, no auth, no database.
+A mobile-first, Arabic-first web app. Pick Movie / TV / Both, then either 1 to 3 moods or a title you liked ("same vibe"), plus optional filters, and get 5 recommendations from TMDB. No LLM, no auth, no database.
 
 ## Stack
 Python 3.14, FastAPI, httpx, single-page HTML/JS served by FastAPI, pytest. Deploy on Render. Monitoring with UptimeRobot on `/health`.
@@ -11,7 +11,7 @@ Python 3.14, FastAPI, httpx, single-page HTML/JS served by FastAPI, pytest. Depl
 ## Environment
 - OS: Windows, editor: VS Code. Give all commands for **PowerShell**.
 - Python 3.14, pinned in `.python-version`. Do not use 3.15 yet (too new for some libraries and hosting).
-- Secrets in `.env` only (`TMDB_API_KEY`). Never commit `.env`. Keep `.env.example` up to date.
+- Secrets in `.env` only (`TMDB_API_KEY`, holding the TMDB v4 read access token, sent as a Bearer header). Never commit `.env`. Keep `.env.example` up to date.
 
 ## Commands
 ```powershell
@@ -60,7 +60,7 @@ film-el-sahra/
 - Arabic (RTL) is the default. English (LTR) toggle, remembered in localStorage.
 - Phone first: one-handed use, tap targets of at least 44 px.
 - Arabic font: Cairo or Tajawal. Arabic overview falls back to English when missing.
-- Footer shows the required TMDB attribution.
+- Footer (the Credits area) shows the TMDB logo plus: "This product uses the TMDB API but is not endorsed or certified by TMDB."
 
 ## Definition of done (per milestone)
 Tests pass, the app runs locally, I verified the behavior by hand, and the work is committed with a clear message.

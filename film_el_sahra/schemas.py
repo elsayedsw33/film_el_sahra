@@ -37,6 +37,7 @@ MOOD_ID_MAX_LENGTH = 40
 SeenId = Annotated[str, StringConstraints(pattern=SEEN_ID_PATTERN)]
 MoodId = Annotated[str, StringConstraints(min_length=1, max_length=MOOD_ID_MAX_LENGTH)]
 GenreId = Annotated[int, Field(strict=True, gt=0)]
+UILanguage = Literal["ar", "en"]
 
 
 class MediaType(StrEnum):
@@ -113,6 +114,7 @@ class RecommendRequest(BaseModel):
     moods: list[MoodId] = Field(min_length=1, max_length=3)
     filters: Filters = Field(default_factory=Filters)
     seen: list[SeenId] = Field(default_factory=list, max_length=SEEN_IDS_MAX)
+    ui_language: UILanguage = "ar"
 
     @field_validator("moods")
     @classmethod
@@ -140,6 +142,7 @@ class SearchQuery(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     q: str = Field(min_length=2, max_length=100)
+    lang: UILanguage = "ar"
 
 
 class Card(BaseModel):
@@ -173,6 +176,7 @@ class SimilarRequest(BaseModel):
     filters: Filters = Field(default_factory=Filters)
     seen: list[SeenId] = Field(default_factory=list, max_length=SEEN_IDS_MAX)
     surprise: Annotated[bool, Field(strict=True)] = False
+    ui_language: UILanguage = "ar"
 
     @field_validator("source_type")
     @classmethod

@@ -10,14 +10,17 @@ client, and nothing here logs the token.
 from __future__ import annotations
 
 import logging
+import os
 import random
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
 from film_el_sahra.cache import TTLCache
@@ -31,6 +34,11 @@ from film_el_sahra.providers.tmdb import (
     ProviderTimeout,
     TMDBProvider,
     build_client,
+)
+from film_el_sahra.rate_limit import (
+    SlidingWindowRateLimiter,
+    client_ip,
+    rate_limit_bucket,
 )
 from film_el_sahra.schemas import (
     CardsResponse,
@@ -101,6 +109,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.settings = settings
     app.state.moods = get_moods()
     app.state.cache = TTLCache()
+    if not isinstance(
+        getattr(app.state, "rate_limiter", None), SlidingWindowRateLimiter
+    ):
+        app.state.rate_limiter = SlidingWindowRateLimiter()
 
     client = build_client(settings.tmdb_read_access_token.get_secret_value())
     provider = TMDBProvider(client=client, cache=app.state.cache)
@@ -112,7 +124,83 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await provider.aclose()
 
 
-app = FastAPI(title="Film El-Sahra", version="0.2.0", lifespan=lifespan)
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+CSP_POLICY = (
+    "default-src 'self'; "
+    "script-src 'self'; "
+    "style-src 'self'; "
+    "font-src 'self'; "
+    "img-src 'self' https://image.tmdb.org data:; "
+    "connect-src 'self'; "
+    "object-src 'none'; "
+    "base-uri 'self'; "
+    "frame-ancestors 'none'"
+)
+
+_ENABLE_DOCS = os.environ.get("ENABLE_DOCS", "true").strip().lower() not in {
+    "0",
+    "false",
+    "no",
+}
+
+app = FastAPI(
+    title="Film El-Sahra",
+    version="0.3.0",
+    lifespan=lifespan,
+    docs_url="/docs" if _ENABLE_DOCS else None,
+    redoc_url="/redoc" if _ENABLE_DOCS else None,
+    openapi_url="/openapi.json" if _ENABLE_DOCS else None,
+)
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+def get_rate_limiter(request: Request) -> SlidingWindowRateLimiter:
+    """Return the shared rate limiter, creating one lazily if needed."""
+
+    limiter = getattr(request.app.state, "rate_limiter", None)
+    if not isinstance(limiter, SlidingWindowRateLimiter):
+        limiter = SlidingWindowRateLimiter()
+        request.app.state.rate_limiter = limiter
+    return limiter
+
+
+def _apply_security_headers(response: Response, path: str) -> None:
+    response.headers["Content-Security-Policy"] = CSP_POLICY
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    if path.startswith("/static/"):
+        response.headers.setdefault("Cache-Control", "public, max-age=3600")
+    elif path == "/":
+        response.headers["Cache-Control"] = "no-cache"
+    else:
+        response.headers["Cache-Control"] = "no-store"
+
+
+@app.middleware("http")
+async def security_and_rate_limit_middleware(
+    request: Request,
+    call_next: Callable[[Request], Awaitable[Response]],
+) -> Response:
+    """Enforce per-IP rate limits before validation, and add security headers."""
+
+    path = request.url.path
+    bucket_info = rate_limit_bucket(request.method, path)
+    if bucket_info is not None:
+        bucket, limit = bucket_info
+        result = get_rate_limiter(request).check(client_ip(request), bucket, limit)
+        if not result.allowed:
+            response = JSONResponse(
+                status_code=429,
+                content={"detail": "Too many tries, please wait a moment."},
+                headers={"Retry-After": str(result.retry_after)},
+            )
+            _apply_security_headers(response, path)
+            return response
+
+    response = await call_next(request)
+    _apply_security_headers(response, path)
+    return response
 
 
 def get_provider(request: Request) -> TMDBProvider:
@@ -125,7 +213,7 @@ def get_provider(request: Request) -> TMDBProvider:
 
 
 def search_query(request: Request) -> SearchQuery:
-    """Validate ``GET /search``: ``q`` is the only query parameter allowed.
+    """Validate ``GET /search``: ``q`` and optional ``lang`` only.
 
     FastAPI would silently ignore extra query parameters, so they are rejected
     here, and a Pydantic failure is re-raised as ``RequestValidationError`` so
@@ -139,12 +227,16 @@ def search_query(request: Request) -> SearchQuery:
             "msg": "Extra inputs are not permitted",
             "type": "extra_forbidden",
         }
-        for name in sorted(set(params) - {"q"})
+        for name in sorted(set(params) - {"q", "lang"})
     ]
+
+    raw_query: dict[str, Any] = {"q": params.get("q", "")}
+    if "lang" in params:
+        raw_query["lang"] = params.get("lang")
 
     query: SearchQuery | None = None
     try:
-        query = SearchQuery.model_validate({"q": params.get("q", "")})
+        query = SearchQuery.model_validate(raw_query)
     except ValidationError as exc:
         errors.extend(
             {
@@ -177,6 +269,13 @@ async def _handle_provider_error(request: Request, exc: ProviderError) -> JSONRe
     return provider_error_response(exc)
 
 
+@app.get("/", include_in_schema=False)
+async def index() -> FileResponse:
+    """Serve the single-page web app."""
+
+    return FileResponse(STATIC_DIR / "index.html")
+
+
 @app.get("/health")
 async def health() -> dict[str, str]:
     """Liveness check for monitoring. Never calls TMDB or reads the token."""
@@ -193,7 +292,10 @@ async def recommend(
     """Five cards for the chosen moods and filters."""
 
     cards = await recommender.recommend(
-        provider, http_request.app.state.moods, body
+        provider,
+        http_request.app.state.moods,
+        body,
+        language=body.ui_language,
     )
     return CardsResponse(cards=cards)
 
@@ -210,6 +312,7 @@ async def surprise(
         provider,
         http_request.app.state.moods,
         body,
+        language=body.ui_language,
         rng=random.SystemRandom(),
     )
     return CardsResponse(cards=cards)
@@ -222,7 +325,7 @@ async def search(
 ) -> SuggestionsResponse:
     """Autocomplete suggestions for same-vibe mode, at most 8."""
 
-    items = await provider.search(query.q)
+    items = await provider.search(query.q, language=query.lang)
     return SuggestionsResponse(
         suggestions=[
             Suggestion(
@@ -247,6 +350,7 @@ async def similar(
     cards = await recommender.similar(
         provider,
         body,
+        language=body.ui_language,
         rng=random.SystemRandom() if body.surprise else None,
     )
     return CardsResponse(cards=cards)

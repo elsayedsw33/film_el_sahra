@@ -68,6 +68,12 @@ SEARCH_SUGGESTIONS_MAX = 8
 # the discover query too broad to be useful, so only the first few are used.
 SIMILAR_KEYWORDS_MAX = 10
 
+# Rate limiting per client IP (ARCHITECTURE.md section 4 & 7).
+RATE_LIMIT_SEARCH_PER_MIN = 60
+RATE_LIMIT_POST_PER_MIN = 30
+RATE_LIMIT_WINDOW_SECONDS = 60.0
+RATE_LIMIT_MAX_KEYS = 10_000
+
 
 class ConfigError(RuntimeError):
     """Raised when the app is misconfigured. Never contains the token."""
@@ -89,6 +95,10 @@ class Settings(BaseSettings):
             "TMDB 'API Read Access Token' (the long v4 token), sent as a "
             "Bearer header."
         ),
+    )
+    enable_docs: bool = Field(
+        default=True,
+        description="Expose /docs, /redoc and /openapi.json. Set false in production.",
     )
 
     @field_validator("tmdb_read_access_token")

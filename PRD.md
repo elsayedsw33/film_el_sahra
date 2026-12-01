@@ -100,7 +100,7 @@ Time buckets: up to 100 minutes is Short, 101-140 is Medium, over 140 is Long. T
 - TMDB access goes through a provider class so it can be swapped or mocked in tests.
 - Responses are cached in memory (TTL 1 hour, at most 500 entries, oldest evicted first) to save quota, keep memory bounded on a small instance, and speed up repeat requests.
 - Adult content is always excluded (`include_adult=false`).
-- The required TMDB attribution is shown in the footer.
+- The required TMDB attribution is shown in the footer, which serves as the Credits section: the TMDB logo plus the sentence "This product uses the TMDB API but is not endorsed or certified by TMDB."
 
 ### 5.6 Error handling
 
@@ -161,8 +161,8 @@ Every card endpoint returns `{"cards": [...]}`. `seen` holds at most 300 entries
 | # | Milestone | Done when |
 |---|---|---|
 | M1 | Skeleton | `/health` returns 200, `moods.json` loads, key read from `.env` |
-| M2 | Recommendation engine | `/recommend` works for movies, TV, and both, with multi-mood combination (up to three) and no repeats. `/search` and `/similar` work for same-vibe mode, and `/similar` with `surprise: true` returns one card. Tests pass with mocked TMDB (normal, empty, error, timeout) |
-| M3 | UI and hardening | Mode toggle, title autocomplete, cards, filters, Surprise me in both modes, Show different picks, Saved list, Arabic/English with RTL, validation, proxy-aware rate limiting, bounded cache |
+| M2 | Recommendation engine | `/recommend` works for movies, TV, and both, with multi-mood combination (up to three) and no repeats. `/search` and `/similar` work for same-vibe mode, and `/similar` with `surprise: true` returns one card. The cache is bounded at 500 entries. Tests pass with mocked TMDB (normal, empty, error, timeout) |
+| M3 | UI and hardening | Mode toggle, title autocomplete, cards, filters, Surprise me in both modes, Show different picks, Saved list, Arabic/English with RTL, validation, proxy-aware rate limiting |
 | M4 | Ship | Security audit fixed, deployed on Render, manual test on production, monitoring alert on |
 
 Day 6 covers the planning files and M1 to M3. Day 7 covers review, security audit, deploy, production test, and monitoring.

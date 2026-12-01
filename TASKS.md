@@ -1,6 +1,6 @@
 # TASKS.md: Film El-Sahra
 
-Work one milestone at a time. After each milestone: run tests, verify by hand, review `git diff`, commit, then continue.
+Work one checkpoint at a time. After each one: run tests, verify by hand, review `git diff`, commit, then continue. M2 and M3 are split into checkpoints so no single diff is too large to review.
 
 ## Before you start (manual, about 20 minutes)
 - [ ] Create a free TMDB account and copy the **v4 Read Access Token** (not the v3 key) from Settings → API
@@ -11,10 +11,11 @@ Work one milestone at a time. After each milestone: run tests, verify by hand, r
 ## Day 6: Plan and build
 
 ### Planning files
-- [ ] `PRD.md` reviewed and committed
-- [ ] `AGENTS.md` committed
-- [ ] `ARCHITECTURE.md` with a Mermaid diagram (browser -> FastAPI -> recommender -> TMDB provider -> TMDB API, plus cache)
-- [ ] First commit: "Add planning docs"
+- [x] Repo initialised on `main`, `.gitignore` in place
+- [x] `PRD.md` v1.3 reviewed and committed
+- [x] `AGENTS.md` committed
+- [x] `ARCHITECTURE.md` with a Mermaid diagram (browser -> FastAPI -> recommender -> TMDB provider -> TMDB API, plus cache)
+- [x] First commit: "Add planning docs"
 
 ### M1: Skeleton
 - [ ] Project structure from `AGENTS.md`, `requirements.txt`, `.env.example`, `.python-version` (3.14)
@@ -27,45 +28,79 @@ Work one milestone at a time. After each milestone: run tests, verify by hand, r
 - [ ] Manual check: app runs locally, `/health` works in the browser
 - [ ] Commit: "M1: skeleton, health endpoint, moods config"
 
-### M2: Recommendation engine
+### M2a: Provider and cache
 - [ ] `schemas.py`: validate type, moods (1-3 from the allow-list), filters (rating, era, runtime bucket, language, excluded genres)
 - [ ] `schemas.py`: validate `seen` as `movie:<id>` / `tv:<id>` strings, max 300, pattern `^(movie|tv):[1-9][0-9]{0,9}$`
 - [ ] `providers/tmdb.py`: discover movies and TV, timeout, error handling, `include_adult=false`, Arabic language with English fallback
 - [ ] `providers/tmdb.py`: `Authorization: Bearer` auth, token never in a URL or a log line
+- [ ] `providers/tmdb.py`: drop `adult=true` entries from recommendations
 - [ ] `cache.py`: in-memory TTL cache (1 hour), max 500 entries, oldest evicted first
+- [ ] Tests with mocked TMDB: normal response, empty result, API error, timeout
+- [ ] Tests: `seen` entry with a bad pattern is rejected; more than 300 entries is rejected
+- [ ] Tests: cache evicts the oldest entry once 500 are stored
+- [ ] Manual check: one real discover call for a movie and one for a TV show, token absent from the console output
+- [ ] Commit: "M2a: TMDB provider and cache"
+
+### M2b: Mood engine and endpoints
 - [ ] `services/recommender.py`: multi-mood ranking (most moods matched first, then fill from the next best group)
+- [ ] `services/recommender.py`: fallback ladder (next mood group, then relax language and era, then drop the rating floor), never empty when a partial match exists
 - [ ] `services/recommender.py`: no-repeat keyed on `movie:<id>` / `tv:<id>`, so a movie and a TV show with the same number stay distinct
 - [ ] `services/recommender.py`: runtime filter applied to movies only, and TV hides it
 - [ ] `services/recommender.py`: "Both" interleaves so at least 2 of each type appear when both pools are non-empty
+- [ ] `services/recommender.py`: genre ID to name maps for both languages, cached
 - [ ] "Why this matches" line generated from the mood mapping
 - [ ] `POST /recommend` returns 5 cards
 - [ ] `POST /surprise` returns 1 random card (mood mode)
-- [ ] `POST /similar` returns 5 cards, and 1 card when `surprise: true`
-- [ ] Tests with mocked TMDB: normal response, empty result, API error, timeout
 - [ ] Tests: one, two, and three moods; four moods rejected; invalid type rejected
 - [ ] Tests: "Both" type returns a mix with at least 2 of each type, no repeats across batches
-- [ ] Tests: `seen` entry with a bad pattern is rejected; more than 300 entries is rejected
-- [ ] Tests: cache evicts the oldest entry once 500 are stored
-- [ ] Tests: same-vibe `surprise: true` returns exactly 1 card and never the source title
+- [ ] Tests: partial mood match fills the remainder instead of returning empty
 - [ ] Manual check: call `/recommend` with real TMDB for 3 different moods
-- [ ] Commit: "M2: recommendation engine and API"
+- [ ] Commit: "M2b: mood ranking and endpoints"
 
-### M3: UI and hardening (start on day 6, finish on day 7 if needed)
+### M2c: Same-vibe search and endpoint
+- [ ] `GET /search`: trim, 2-100 chars, drop `person` results, cap 8
+- [ ] `services/recommender.py`: same-vibe ranking and "Because you liked X: shared genres" line
+- [ ] `services/recommender.py`: same-vibe with result type TV from a movie source uses genres and keywords, not recommendations
+- [ ] `POST /similar` returns 5 cards, and 1 card when `surprise: true`
+- [ ] Tests: same-vibe `surprise: true` returns exactly 1 card and never the source title
+- [ ] Tests: same-vibe from a movie with type TV returns TV shows and never the source
+- [ ] Tests: `/search` rejects a 1-char query and drops person results
+- [ ] Manual check: type a title in Arabic and in English, pick a suggestion, get 5 similar titles that exclude it
+- [ ] Commit: "M2c: same-vibe search and endpoint"
+
+### M3a: UI shell and mood flow
 - [ ] Single page: type selector, mood picker (max 3), filters, Find button
+- [ ] Mood picker disables the 4th mood
 - [ ] Result cards (poster with placeholder, title, year, rating, badge, overview, genres, why line)
+- [ ] Cards show the Arabic overview with an English fallback per card
+- [ ] Time filter hidden when the type is TV
 - [ ] Buttons: Surprise me, Show different picks, Save
-- [ ] Saved list in localStorage, with remove
-- [ ] Arabic (RTL, default) and English (LTR) toggle, remembered; Cairo or Tajawal font
+- [ ] Session seen list in memory: add `movie:<id>` / `tv:<id>` for every card shown, send it with each request, reset on a new search
 - [ ] Friendly states: loading, no results, error with Retry
 - [ ] Rendering uses `textContent` only (no `innerHTML` with TMDB text)
+- [ ] Commit: "M3a: UI shell and mood flow"
+
+### M3b: Same-vibe UI
+- [ ] Mode toggle: By mood / Same vibe as..., the two modes never combine
+- [ ] Autocomplete: 2+ chars, ~300 ms debounce, up to 8 suggestions with poster, title, year, Movie/TV badge; Enter alone does not submit, the user must pick one
+- [ ] Typing works in Arabic and English; "No matching titles" state with a spelling hint
+- [ ] Same-vibe Surprise me wired: `POST /similar` with `surprise: true`, returns one card
+- [ ] Commit: "M3b: same-vibe UI"
+
+### M3c: Saved list and bilingual UI
+- [ ] Saved list in localStorage, with remove
+- [ ] Arabic (RTL, default) and English (LTR) toggle, remembered; Cairo or Tajawal font
+- [ ] Genre names and "why" lines rendered in the active language
+- [ ] Commit: "M3c: saved list and bilingual UI"
+
+### M3d: Hardening and attribution
 - [ ] `client_ip` helper: `CF-Connecting-IP`, then the first public `X-Forwarded-For` entry, then the socket peer, with every value parsed by `ipaddress.ip_address`
 - [ ] Tests: a spoofed `X-Forwarded-For` cannot buy extra requests, a missing header falls back cleanly, a malformed value is ignored
 - [ ] Rate limiting per client IP: `/search` 60 per minute, `POST` endpoints 30 per minute, 429 with `Retry-After`
-- [ ] Time filter hidden when the type is TV
-- [ ] Same-vibe Surprise me wired: `POST /similar` with `surprise: true`, returns one card
 - [ ] TMDB attribution: logo plus the exact sentence "This product uses the TMDB API but is not endorsed or certified by TMDB." in an About/Credits area linking to themoviedb.org
+- [ ] Manual check: `/recommend` under 2 s cold and under 500 ms on a cache hit
 - [ ] Manual check on a real phone: layout, RTL, tap targets, speed
-- [ ] Commit: "M3: UI, bilingual support, rate limiting"
+- [ ] Commit: "M3d: hardening and attribution"
 
 ## Day 7: Review, secure, ship, monitor
 

@@ -30,12 +30,29 @@ ALLOWED_LANGUAGES: tuple[str, ...] = ("ar", "en", "ko", "tr", "hi", "es", "fr", 
 MIN_VOTE_COUNT_MOVIE = 200
 MIN_VOTE_COUNT_TV = 100
 
-# In-memory cache limits (the cache itself arrives in M2).
+# In-memory cache limits.
 CACHE_TTL_SECONDS = 60 * 60
 CACHE_MAX_ENTRIES = 500
 
 # No-repeat list: max entries, each "movie:<id>" or "tv:<id>".
 SEEN_IDS_MAX = 300
+SEEN_ID_PATTERN = r"^(movie|tv):[1-9][0-9]{0,9}$"
+
+# Languages the UI can display. TMDB returns localized title/overview per
+# language, so the language is part of every cache key.
+DEFAULT_LANGUAGE = "ar"
+
+# TMDB transport. The token is only ever sent as a Bearer header, never in a URL.
+TMDB_API_BASE_URL = "https://api.themoviedb.org/3"
+TMDB_POSTER_BASE_URL = "https://image.tmdb.org/t/p/w500"
+TMDB_CONNECT_TIMEOUT_SECONDS = 5.0
+TMDB_READ_TIMEOUT_SECONDS = 8.0
+TMDB_RETRY_STATUSES: frozenset[int] = frozenset({429, 503})
+TMDB_RETRY_BACKOFF_SECONDS = 0.5
+
+# English text is fetched for at most this many cards whose Arabic title or
+# overview is missing. Cards past the cap keep the original language.
+ENGLISH_FALLBACK_MAX_CALLS = 5
 
 
 class ConfigError(RuntimeError):

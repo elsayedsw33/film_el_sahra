@@ -11,7 +11,7 @@ Python 3.14, FastAPI, httpx, single-page HTML/JS served by FastAPI, pytest. Depl
 ## Environment
 - OS: Windows, editor: VS Code. Give all commands for **PowerShell**.
 - Python 3.14, pinned in `.python-version`. Do not use 3.15 yet (too new for some libraries and hosting).
-- Secrets in `.env` only (`TMDB_API_KEY`, holding the TMDB v4 read access token, sent as a Bearer header). Never commit `.env`. Keep `.env.example` up to date.
+- Secrets in `.env` only (`TMDB_READ_ACCESS_TOKEN`, holding the TMDB v4 read access token, sent as a Bearer header). Never commit `.env`. Keep `.env.example` up to date.
 
 ## Commands
 ```powershell
@@ -29,7 +29,8 @@ film-el-sahra/
     main.py            # FastAPI app and routes
     config.py          # loads .env settings
     schemas.py         # request/response models and validation
-    moods.json         # mood -> genres, keywords, sort rules
+    moods.json         # mood -> per-type genres, keywords, per-type sort fields
+    moods.py           # loads and validates moods.json once at startup
     cache.py           # in-memory TTL cache (1 hour)
     providers/tmdb.py  # TMDB provider class (the only place that calls TMDB)
     services/recommender.py  # mood combination, ranking, no-repeat logic

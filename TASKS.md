@@ -19,10 +19,10 @@ Work one checkpoint at a time. After each one: run tests, verify by hand, review
 
 ### M1: Skeleton
 - [ ] Project structure from `AGENTS.md`, `requirements.txt`, `.env.example`, `.python-version` (3.14)
-- [ ] `.env.example` states that `TMDB_API_KEY` holds the v4 read access token and is sent as a Bearer header
-- [ ] `config.py` loads `TMDB_API_KEY` and fails clearly if missing
+- [ ] `.env.example` states that `TMDB_READ_ACCESS_TOKEN` holds the v4 read access token and is sent as a Bearer header
+- [ ] `config.py` loads `TMDB_READ_ACCESS_TOKEN` and fails clearly if missing
 - [ ] `GET /health` returns 200 with a small JSON body and makes no outbound call
-- [ ] `moods.json` with all 9 moods (genre IDs, keywords, sort rules, movie vs TV tweaks)
+- [ ] `moods.json` with all 9 moods (per-type genre IDs, keywords, `sort_by_movie` / `sort_by_tv`, weight, why-line templates)
 - [ ] Test: `/health` returns 200
 - [ ] Test: `moods.json` loads and every mood has the required fields
 - [ ] Manual check: app runs locally, `/health` works in the browser
@@ -110,7 +110,7 @@ Work one checkpoint at a time. After each one: run tests, verify by hand, review
 - [ ] Fix all findings, re-run tests, commit: "Security audit fixes"
 - [ ] Confirm no `.env` or key anywhere in git history (check with `git log -p` search or a secret scanner), and no token in any URL or log line
 - [ ] `README.md`: what it is, run, test, deploy, how to get a TMDB v4 read access token
-- [ ] Deploy on Render (build command, start command, `TMDB_API_KEY` holding the v4 token and `PYTHON_VERSION=3.14` as env vars)
+- [ ] Deploy on Render (build command, start command, `TMDB_READ_ACCESS_TOKEN` holding the v4 token and `PYTHON_VERSION=3.14` as env vars)
 - [ ] Start command must not use `--proxy-headers --forwarded-allow-ips="*"`; the app parses proxy headers itself
 - [ ] Manual test on production (see checklist below)
 - [ ] Browser network tab check: no API key visible

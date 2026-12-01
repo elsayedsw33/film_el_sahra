@@ -1,0 +1,121 @@
+{
+  "moods": [
+    {
+      "id": "happy",
+      "name_ar": "مبسوط",
+      "name_en": "Happy",
+      "movie_genre_ids": [35, 10751, 12, 16],
+      "tv_genre_ids": [35, 10751, 16],
+      "keyword_ids": [],
+      "sort_by_movie": "popularity.desc",
+      "sort_by_tv": "popularity.desc",
+      "weight": 1.0,
+      "why_en": "Because you want to feel good: {genres}",
+      "why_ar": "لأنك عايز تحس إنك مبسوط: {genres}"
+    },
+    {
+      "id": "sad",
+      "name_ar": "حزين",
+      "name_en": "Sad",
+      "movie_genre_ids": [18, 10749],
+      "tv_genre_ids": [18],
+      "keyword_ids": [],
+      "sort_by_movie": "popularity.desc",
+      "sort_by_tv": "popularity.desc",
+      "weight": 1.0,
+      "why_en": "Because you want something that sits with the feeling: {genres}",
+      "why_ar": "لأنك عايز حاجة تشاركك الإحساس: {genres}"
+    },
+    {
+      "id": "stressed",
+      "name_ar": "متوتر",
+      "name_en": "Stressed",
+      "movie_genre_ids": [35, 10751, 99],
+      "tv_genre_ids": [35, 10751, 99],
+      "keyword_ids": [],
+      "sort_by_movie": "popularity.desc",
+      "sort_by_tv": "popularity.desc",
+      "weight": 1.0,
+      "why_en": "Because you want to switch off and relax: {genres}",
+      "why_ar": "لأنك عايز تهدّي وتنسى الضغط: {genres}"
+    },
+    {
+      "id": "bored",
+      "name_ar": "زهقان",
+      "name_en": "Bored",
+      "movie_genre_ids": [12, 28, 878, 9648],
+      "tv_genre_ids": [10759, 10765, 9648],
+      "keyword_ids": [],
+      "sort_by_movie": "popularity.desc",
+      "sort_by_tv": "popularity.desc",
+      "weight": 1.0,
+      "why_en": "Because you want something that grabs you: {genres}",
+      "why_ar": "لأنك زهقان وعايز حاجة تشدك: {genres}"
+    },
+    {
+      "id": "romantic",
+      "name_ar": "رومانسي",
+      "name_en": "Romantic",
+      "movie_genre_ids": [10749, 18, 35],
+      "tv_genre_ids": [18, 35, 10766],
+      "keyword_ids": [],
+      "sort_by_movie": "popularity.desc",
+      "sort_by_tv": "popularity.desc",
+      "weight": 1.0,
+      "why_en": "Because you are in a romantic mood: {genres}",
+      "why_ar": "لأن مزاجك رومانسي: {genres}"
+    },
+    {
+      "id": "adventurous",
+      "name_ar": "مغامر",
+      "name_en": "Adventurous",
+      "movie_genre_ids": [12, 28, 14, 37],
+      "tv_genre_ids": [10759, 10765, 37],
+      "keyword_ids": [],
+      "sort_by_movie": "popularity.desc",
+      "sort_by_tv": "popularity.desc",
+      "weight": 1.0,
+      "why_en": "Because you want an adventure: {genres}",
+      "why_ar": "لأنك عايز مغامرة: {genres}"
+    },
+    {
+      "id": "curious",
+      "name_ar": "فضولي",
+      "name_en": "Curious",
+      "movie_genre_ids": [99, 36, 9648],
+      "tv_genre_ids": [99, 9648, 10763],
+      "keyword_ids": [],
+      "sort_by_movie": "popularity.desc",
+      "sort_by_tv": "popularity.desc",
+      "weight": 1.0,
+      "why_en": "Because you are curious tonight: {genres}",
+      "why_ar": "لأنك فضولي الليلة: {genres}"
+    },
+    {
+      "id": "want_to_laugh",
+      "name_ar": "نفسي أضحك",
+      "name_en": "Want to laugh",
+      "movie_genre_ids": [35, 10751],
+      "tv_genre_ids": [35],
+      "keyword_ids": [],
+      "sort_by_movie": "popularity.desc",
+      "sort_by_tv": "popularity.desc",
+      "weight": 1.0,
+      "why_en": "Because you want to laugh: {genres}",
+      "why_ar": "لأنك عايز تضحك: {genres}"
+    },
+    {
+      "id": "want_a_thrill",
+      "name_ar": "نفسي في إثارة",
+      "name_en": "Want a thrill",
+      "movie_genre_ids": [53, 27, 80, 9648],
+      "tv_genre_ids": [10759, 80, 9648],
+      "keyword_ids": [],
+      "sort_by_movie": "popularity.desc",
+      "sort_by_tv": "popularity.desc",
+      "weight": 1.0,
+      "why_en": "Because you want a thrill: {genres}",
+      "why_ar": "لأنك عايز إثارة: {genres}"
+    }
+  ]
+}

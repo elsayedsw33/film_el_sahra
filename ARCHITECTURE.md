@@ -46,7 +46,7 @@ The browser only ever talks to our FastAPI routes. The TMDB key is read from `.e
 
 ```mermaid
 flowchart TD
-    M1["POST /recommend or /surprise<br/>type, 1-3 moods, filters, seen list"] --> M2["One discover query per mood per type<br/>with_genres joined by OR<br/>+ user filters + include_adult=false<br/>+ that mood's sort_by"]
+    M1["POST /recommend or /surprise<br/>type, 1-3 moods, filters, seen list"] --> M2["One discover query per mood per type<br/>with_genres joined by OR<br/>+ user filters + include_adult=false<br/>+ sort_by_movie or sort_by_tv for that mood"]
     M2 --> M3["Parallel requests, page 1<br/>optional extra keyword query per mood"]
     M3 --> M4["Merge by media_type + id<br/>matched_moods = selected moods whose genres<br/>appear in the candidate's genre_ids"]
     M4 --> M5["Rank 3 of 3, then 2 of 3, then 1 of 3<br/>score weights read from moods.json"]
@@ -60,6 +60,8 @@ flowchart TD
 ```
 
 `with_genres` accepts comma (AND) or pipe (OR). A single AND query across three moods returns almost nothing, so each mood is fetched on its own with OR semantics and the moods are combined locally. `matched_moods` is derived from `genre_ids`, which every discover result already contains, so no per-title detail calls are needed. Keyword IDs from `moods.json` are used as an extra OR query per mood and as a scoring bonus, never as a hard filter. For type `Both`, movie and TV candidates are ranked together and then interleaved so at least two of each type appear whenever both pools are non-empty.
+
+Sort order is stored per media type — `sort_by_movie` and `sort_by_tv` — because the two `discover` endpoints accept different option lists (`revenue.desc` and `primary_release_date.desc` are movie-only; `first_air_date.*` and `name.*` are TV-only). The loader validates each field against its own official list, and any `vote_average.desc` sort still carries the `vote_count` floor from decision 10.
 
 **Cost:** 3 moods x 2 types = 6 parallel discover calls, plus at most 3 keyword calls. One network round trip, comfortably inside the 2-second budget. `/surprise` reuses the same pool and returns one random card from it, so it never invents a separate path.
 
@@ -91,7 +93,7 @@ Recommendations are capped at roughly two pages and accept no filters, and they 
 
 ## 4. Locked decisions
 
-These are the answers agreed during planning. Items 1-5, 13 and 14 are deviations or additions that need a matching line in `PRD.md` and `TASKS.md`. Items 6-12 are defaults recorded in config.
+These are the answers agreed during planning. Items 1-5, 13, 14 and 15 are deviations or additions that need a matching line in `PRD.md` and `TASKS.md`. Items 6-12 are defaults recorded in config; item 15 lives in `moods.json`.
 
 | # | Decision | Note |
 |---|---|---|
@@ -109,6 +111,7 @@ These are the answers agreed during planning. Items 1-5, 13 and 14 are deviation
 | 12 | Genre ID to name maps cached from `/genre/movie/list` and `/genre/tv/list` | Needed for the "why this matches" line in both languages. |
 | 13 | Same-vibe surprise is a `surprise` flag on `POST /similar` | One route, one ranking pool; returns 1 card instead of 5. `/surprise` stays mood-only. |
 | 14 | Client IP from `CF-Connecting-IP`, then `X-Forwarded-For`, then the socket peer | Section 7. A spoofed header can only dodge our own limiter; it can never reach the key. |
+| 15 | Mood sort order is per media type: `sort_by_movie` and `sort_by_tv` | One value cannot be valid for both `discover` endpoints. Each is validated against its own official option list, and `vote_average.desc` keeps the vote-count floors from decision 10. |
 
 ---
 

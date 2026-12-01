@@ -33,6 +33,7 @@ from film_el_sahra.cache import TTLCache, build_key
 from film_el_sahra.config import (
     DEFAULT_LANGUAGE,
     ENGLISH_FALLBACK_MAX_CALLS,
+    SEARCH_SUGGESTIONS_MAX,
     TMDB_API_BASE_URL,
     TMDB_CONNECT_TIMEOUT_SECONDS,
     TMDB_POSTER_BASE_URL,
@@ -105,6 +106,21 @@ class GenreMaps:
 
     def for_type(self, media_type: MediaTypeName) -> Mapping[int, str]:
         return self.movie if media_type == "movie" else self.tv
+
+
+@dataclass(frozen=True, slots=True)
+class SourceTitle:
+    """The title the user liked, with everything same-vibe mode needs.
+
+    One details call with ``append_to_response=keywords,recommendations``
+    returns the source's own genres and keywords plus TMDB's recommendations,
+    so tier 1 costs a single request.
+    """
+
+    item: MediaItem
+    genre_ids: tuple[int, ...]
+    keyword_ids: tuple[int, ...]
+    recommendations: tuple[MediaItem, ...]
 
 
 def build_client(
@@ -192,6 +208,99 @@ class TMDBProvider:
             movie=_genre_map(movie_payload),
             tv=_genre_map(tv_payload),
         )
+
+    async def search(
+        self,
+        query: str,
+        language: str = DEFAULT_LANGUAGE,
+        limit: int = SEARCH_SUGGESTIONS_MAX,
+    ) -> list[MediaItem]:
+        """Autocomplete over movies and TV. People and companies are dropped."""
+
+        cleaned = query.strip()
+        if len(cleaned) < 2:
+            raise ValueError("The search query must be at least 2 characters.")
+        if limit < 1:
+            raise ValueError("limit must be 1 or greater.")
+
+        payload = await self._get(
+            "/search/multi",
+            {"query": cleaned, "include_adult": "false"},
+            language,
+        )
+        results = payload.get("results")
+        if not isinstance(results, list):
+            logger.warning("TMDB search payload had no results list")
+            raise ProviderError("TMDB returned an unexpected payload.")
+
+        items: list[MediaItem] = []
+        for raw in results:
+            if not isinstance(raw, Mapping):
+                continue
+            media_type = raw.get("media_type")
+            if media_type not in ("movie", "tv"):
+                # "person" and anything new TMDB adds later.
+                continue
+            item = _to_item(raw, media_type)
+            if item is None:
+                continue
+            items.append(item)
+            if len(items) >= limit:
+                break
+        return items
+
+    async def details(
+        self,
+        media_type: MediaTypeName,
+        tmdb_id: int,
+        language: str = DEFAULT_LANGUAGE,
+    ) -> SourceTitle:
+        """The title the user picked, its genres/keywords and its recommendations.
+
+        The response shapes differ between the two endpoints: movie keywords
+        live under ``keywords.keywords`` and TV keywords under
+        ``keywords.results``; both are normalised here.
+        """
+
+        if media_type not in ("movie", "tv"):
+            raise ValueError(f"Unsupported media type: {media_type!r}.")
+        if tmdb_id <= 0:
+            raise ValueError("tmdb_id must be a positive integer.")
+
+        payload = await self._get(
+            f"/{media_type}/{tmdb_id}",
+            {"append_to_response": "keywords,recommendations"},
+            language,
+        )
+        item = _to_item(payload, media_type)
+        if item is None:
+            raise ProviderNotFound("TMDB returned an unusable title.")
+
+        return SourceTitle(
+            item=item,
+            genre_ids=_detail_genre_ids(payload.get("genres")),
+            keyword_ids=_keyword_ids(payload.get("keywords")),
+            recommendations=self._recommendations(payload, media_type),
+        )
+
+    def _recommendations(
+        self, payload: Mapping[str, Any], media_type: MediaTypeName
+    ) -> tuple[MediaItem, ...]:
+        """Recommendation results, or nothing when TMDB omits the block."""
+
+        block = payload.get("recommendations")
+        if not isinstance(block, Mapping):
+            logger.info("TMDB details carried no recommendations block")
+            return ()
+        results = block.get("results")
+        if not isinstance(results, list):
+            return ()
+        items: list[MediaItem] = []
+        for raw in results:
+            item = _to_item(raw, media_type)
+            if item is not None:
+                items.append(item)
+        return tuple(items)
 
     async def with_english_text(
         self,
@@ -407,6 +516,42 @@ def _genre_ids(value: Any) -> tuple[int, ...]:
         genre_id = _as_int(entry)
         if genre_id > 0 and genre_id not in ids:
             ids.append(genre_id)
+    return tuple(ids)
+
+
+def _detail_genre_ids(value: Any) -> tuple[int, ...]:
+    """``genres`` in a details payload is ``[{"id": .., "name": ..}, ...]``."""
+
+    if not isinstance(value, list):
+        return ()
+    ids: list[int] = []
+    for raw in value:
+        if not isinstance(raw, Mapping):
+            continue
+        genre_id = _as_int(raw.get("id"))
+        if genre_id > 0 and genre_id not in ids:
+            ids.append(genre_id)
+    return tuple(ids)
+
+
+def _keyword_ids(value: Any) -> tuple[int, ...]:
+    """Movie keyword payloads use ``keywords``; TV uses ``results``."""
+
+    if not isinstance(value, Mapping):
+        return ()
+    entries = value.get("keywords")
+    if not isinstance(entries, list):
+        entries = value.get("results")
+    if not isinstance(entries, list):
+        return ()
+
+    ids: list[int] = []
+    for raw in entries:
+        if not isinstance(raw, Mapping):
+            continue
+        keyword_id = _as_int(raw.get("id"))
+        if keyword_id > 0 and keyword_id not in ids:
+            ids.append(keyword_id)
     return tuple(ids)
 
 

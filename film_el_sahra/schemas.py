@@ -160,3 +160,45 @@ class CardsResponse(BaseModel):
     """Every card endpoint returns ``{"cards": [...]}``."""
 
     cards: list[Card]
+
+
+class SimilarRequest(BaseModel):
+    """Body of ``POST /similar``: a source title plus the usual filters."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source_id: Annotated[int, Field(strict=True, gt=0, le=9_999_999_999)]
+    source_type: MediaType
+    type: MediaType
+    filters: Filters = Field(default_factory=Filters)
+    seen: list[SeenId] = Field(default_factory=list, max_length=SEEN_IDS_MAX)
+    surprise: Annotated[bool, Field(strict=True)] = False
+
+    @field_validator("source_type")
+    @classmethod
+    def _source_is_one_title(cls, value: MediaType) -> MediaType:
+        if value is MediaType.BOTH:
+            raise ValueError("source_type must be movie or tv, not both.")
+        return value
+
+    @model_validator(mode="after")
+    def _time_is_for_movies_only(self) -> SimilarRequest:
+        if self.type is MediaType.TV and self.filters.time is not None:
+            raise ValueError("filters.time is only available when type is movie or both.")
+        return self
+
+
+class Suggestion(BaseModel):
+    """One autocomplete row: enough to draw it and to pick the title."""
+
+    id: int
+    media_type: MediaType
+    title: str
+    year: int | None = None
+    poster_url: str | None = None
+
+
+class SuggestionsResponse(BaseModel):
+    """``GET /search`` returns ``{"suggestions": [...]}``, at most 8."""
+
+    suggestions: list[Suggestion]

@@ -22,9 +22,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import random
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Protocol, TypeVar
 
 from film_el_sahra.config import (
     CARDS_PER_RESPONSE,
@@ -35,14 +35,17 @@ from film_el_sahra.config import (
     MOOD_MAX_PAGES,
     MOVIE_RUNTIME_MEDIUM_MAX_MINUTES,
     MOVIE_RUNTIME_SHORT_MAX_MINUTES,
+    SIMILAR_KEYWORDS_MAX,
     SURPRISE_POOL_SIZE,
 )
+from film_el_sahra.genres import translate_genres
 from film_el_sahra.moods import Mood, MoodCatalog
 from film_el_sahra.providers.tmdb import (
     GenreMaps,
     MediaItem,
     MediaTypeName,
     ProviderError,
+    SourceTitle,
     TMDBProvider,
 )
 from film_el_sahra.schemas import (
@@ -52,12 +55,18 @@ from film_el_sahra.schemas import (
     LanguageCode,
     MediaType,
     RecommendRequest,
+    SimilarRequest,
     TimeBucket,
 )
 
 logger = logging.getLogger(__name__)
 
 MediaTypeList = tuple[MediaTypeName, ...]
+
+# Same-vibe "why this matches" line. The source title is always shown; the
+# shared genres are appended only when they are known.
+SIMILAR_WHY_AR = "لأنك حبيت {title}"
+SIMILAR_WHY_EN = "Because you liked {title}"
 
 # The fallback ladder, applied in order. Each step keeps the union of the mood
 # genres and the excluded genres, and relaxes one more thing.
@@ -68,6 +77,19 @@ LADDER_STEPS: tuple[dict[str, bool], ...] = (
 )
 
 WHY_GENRES_MAX = 2
+
+# Ladder steps for same-vibe fallback: keep the filters, then drop language
+# and era, then drop the rating floor. Excluded genres are never dropped.
+SIMILAR_LADDER_STEPS: tuple[dict[str, bool], ...] = LADDER_STEPS
+
+
+class RankedItem(Protocol):
+    """Anything with a ``MediaItem``, so selection works for both modes."""
+
+    item: MediaItem
+
+
+Ranked = TypeVar("Ranked", bound=RankedItem)
 
 
 @dataclass(frozen=True, slots=True)
@@ -436,7 +458,7 @@ async def _relax(
 # -- selection -----------------------------------------------------------
 
 
-def _interleave(pool: Sequence[Candidate], limit: int) -> list[Candidate]:
+def _interleave(pool: Sequence[Ranked], limit: int) -> list[Ranked]:
     """Guarantee at least two of each type when both pools can supply them."""
 
     movies = [c for c in pool if c.item.media_type == "movie"]
@@ -453,23 +475,23 @@ def _interleave(pool: Sequence[Candidate], limit: int) -> list[Candidate]:
             chosen.append(candidate)
             chosen_keys.add(candidate.item.key)
 
-    # Keep the mood ranking as the display order; the mix is already secured.
+    # Keep the ranking as the display order; the mix is already secured.
     position = {candidate.item.key: index for index, candidate in enumerate(pool)}
     chosen.sort(key=lambda candidate: position[candidate.item.key])
     return chosen
 
 
 def select_cards(
-    pool: Sequence[Candidate],
+    pool: Sequence[Ranked],
     *,
     media_type: MediaType = MediaType.BOTH,
     limit: int = CARDS_PER_RESPONSE,
     rng: random.Random | None = None,
-) -> list[Candidate]:
+) -> list[Ranked]:
     """Take the response cards from the ranked pool.
 
     A surprise pick is the same pool, sampled from the top titles, so it still
-    respects the moods, the filters and the no-repeat list.
+    respects the filters and the no-repeat list in either mode.
     """
 
     if not pool:
@@ -528,26 +550,29 @@ def _why_line(
     return template.format(genres=separator.join(shared[:WHY_GENRES_MAX]))
 
 
-async def build_cards(
+async def _card_payload(
     provider: TMDBProvider,
-    candidates: Sequence[Candidate],
-    catalog: MoodCatalog,
-    language: str = DEFAULT_LANGUAGE,
+    ranked: Sequence[Ranked],
+    why_for: Callable[[Ranked, MediaItem, GenreMaps], str],
+    language: str,
 ) -> list[Card]:
-    """Turn ranked candidates into the card payload the UI renders."""
+    """Turn ranked entries into cards, with the English text fallback applied.
 
-    if not candidates:
+    Both modes share this: only the "why this matches" sentence differs.
+    """
+
+    if not ranked:
         return []
 
     items, maps = await asyncio.gather(
-        provider.with_english_text([c.item for c in candidates], language),
+        provider.with_english_text([entry.item for entry in ranked], language),
         _safe_genre_maps(provider, language),
     )
     by_key = {item.key: item for item in items}
 
     cards: list[Card] = []
-    for candidate in candidates:
-        item = by_key.get(candidate.item.key, candidate.item)
+    for entry in ranked:
+        item = by_key.get(entry.item.key, entry.item)
         cards.append(
             Card(
                 id=item.tmdb_id,
@@ -558,10 +583,26 @@ async def build_cards(
                 poster_url=item.poster_url,
                 overview=item.overview,
                 genres=_genre_names(item, maps),
-                why=_why_line(candidate, catalog, language, maps),
+                why=why_for(entry, item, maps),
             )
         )
     return cards
+
+
+async def build_cards(
+    provider: TMDBProvider,
+    candidates: Sequence[Candidate],
+    catalog: MoodCatalog,
+    language: str = DEFAULT_LANGUAGE,
+) -> list[Card]:
+    """Turn ranked mood candidates into the card payload the UI renders."""
+
+    return await _card_payload(
+        provider,
+        candidates,
+        lambda candidate, _item, maps: _why_line(candidate, catalog, language, maps),
+        language,
+    )
 
 
 async def recommend(
@@ -577,3 +618,306 @@ async def recommend(
     pool = await mood_candidates(provider, catalog, request, language)
     chosen = select_cards(pool, media_type=request.type, rng=rng)
     return await build_cards(provider, chosen, catalog, language)
+
+
+# -- same-vibe mode ------------------------------------------------------
+#
+# Flow, from ``ARCHITECTURE.md`` section 3:
+#
+# 1. one details call for the source title, with keywords and recommendations
+#    appended;
+# 2. tier 1: TMDB's recommendations, kept only when they match the requested
+#    type and the filters (recommendations accept no filters, so this pass is
+#    filtered locally and ignores the runtime bucket, per decision 3);
+# 3. tier 2: discover on the source genres (translated across media types) and
+#    on its keywords, with the user's filters;
+# 4. rank: tier, then shared genre count, then keyword hit, then rating;
+# 5. relax the same way as mood mode if the pool is short.
+
+
+@dataclass(frozen=True, slots=True)
+class SimilarCandidate:
+    """One same-vibe title, with the evidence used to rank it."""
+
+    item: MediaItem
+    tier: int = 2
+    shared_genres: int = 0
+    keyword_hit: bool = False
+
+
+def _matches_filters(item: MediaItem, filters: Filters) -> bool:
+    """Apply the filters locally to tier-1 results, which TMDB cannot filter.
+
+    The runtime bucket is deliberately not checked: recommendations carry no
+    runtime, and decision 3 says the time filter applies to tier 2 only.
+    """
+
+    if filters.excluded_genres and set(item.genre_ids) & set(
+        filters.excluded_genres
+    ):
+        return False
+
+    if (
+        filters.language is not LanguageCode.ANY
+        and item.original_language != filters.language.value
+    ):
+        return False
+
+    if filters.era is Era.OLD and (
+        item.year is None or item.year >= ERA_RECENT_FROM_YEAR
+    ):
+        return False
+    if filters.era is Era.RECENT and (
+        item.year is None or item.year < ERA_RECENT_FROM_YEAR
+    ):
+        return False
+
+    if filters.min_rating is not None:
+        floor = (
+            MIN_VOTE_COUNT_MOVIE
+            if item.media_type == "movie"
+            else MIN_VOTE_COUNT_TV
+        )
+        if item.vote_count < floor or item.rating < filters.min_rating:
+            return False
+
+    return True
+
+
+def _shared_genre_count(item: MediaItem, source_genres: Sequence[int]) -> int:
+    return len(set(item.genre_ids) & set(source_genres))
+
+
+def _similar_queries(
+    source: SourceTitle,
+    types: MediaTypeList,
+    filters: Filters,
+) -> list[tuple[PlannedQuery, bool]]:
+    """Tier-2 queries per type: source genres, then source keywords.
+
+    The boolean marks the keyword query, so its results can be credited with a
+    keyword match without any per-title detail calls.
+    """
+
+    keywords = source.keyword_ids[:SIMILAR_KEYWORDS_MAX]
+    queries: list[tuple[PlannedQuery, bool]] = []
+
+    for media_type in types:
+        genres = translate_genres(
+            source.genre_ids,
+            from_type=source.item.media_type,
+            to_type=media_type,
+        )
+        if genres:
+            params = discover_params(
+                media_type, genres, "popularity.desc", filters
+            )
+            queries.append((PlannedQuery(media_type, params), False))
+
+        if keywords:
+            params = {
+                "with_keywords": "|".join(str(key) for key in keywords),
+                "sort_by": "popularity.desc",
+            }
+            params.update(filter_params(filters, media_type))
+            queries.append((PlannedQuery(media_type, params), True))
+
+    return queries
+
+
+def _similar_rank_key(candidate: SimilarCandidate) -> tuple[int, int, int, float, int, int]:
+    """Tier first, then shared genres, a keyword hit, rating, and a tie-break."""
+
+    item = candidate.item
+    return (
+        candidate.tier,
+        -candidate.shared_genres,
+        0 if candidate.keyword_hit else 1,
+        -item.rating,
+        -item.vote_count,
+        item.tmdb_id,
+    )
+
+
+def rank_similar(
+    candidates: Sequence[SimilarCandidate],
+) -> list[SimilarCandidate]:
+    return sorted(candidates, key=_similar_rank_key)
+
+
+def _merge_into(
+    pool: dict[str, SimilarCandidate],
+    item: MediaItem,
+    *,
+    tier: int,
+    keyword_hit: bool,
+    source_genres: Sequence[int],
+) -> None:
+    fresh = SimilarCandidate(
+        item=item,
+        tier=tier,
+        shared_genres=_shared_genre_count(item, source_genres),
+        keyword_hit=keyword_hit,
+    )
+    current = pool.get(item.key)
+    if current is None:
+        pool[item.key] = fresh
+        return
+
+    pool[item.key] = SimilarCandidate(
+        item=current.item,
+        tier=min(current.tier, tier),
+        shared_genres=max(current.shared_genres, fresh.shared_genres),
+        keyword_hit=current.keyword_hit or keyword_hit,
+    )
+
+
+async def similar_candidates(
+    provider: TMDBProvider,
+    request: SimilarRequest,
+    source: SourceTitle,
+    language: str = DEFAULT_LANGUAGE,
+    target: int = CARDS_PER_RESPONSE,
+) -> list[SimilarCandidate]:
+    """Return the ranked same-vibe pool. Never includes the source title."""
+
+    types = requested_types(request.type)
+    source_genres = source.genre_ids or source.item.genre_ids
+    seen = frozenset(request.seen) | {source.item.key}
+    pool: dict[str, SimilarCandidate] = {}
+
+    def keep(item: MediaItem, *, tier: int, keyword_hit: bool = False) -> None:
+        if item.key in seen or item.media_type not in types:
+            return
+        _merge_into(
+            pool,
+            item,
+            tier=tier,
+            keyword_hit=keyword_hit,
+            source_genres=source_genres,
+        )
+
+    # Tier 1: TMDB recommendations, filtered locally.
+    for item in source.recommendations:
+        if _matches_filters(item, request.filters):
+            keep(item, tier=1)
+
+    # Tier 2: discover on the source genres and keywords. For "both" it runs
+    # even when tier 1 is already full, because recommendations for a movie
+    # only ever return movies and the two-of-each rule needs the other pool.
+    needs_more = len(pool) < target
+    if request.type is MediaType.BOTH:
+        movies = sum(1 for c in pool.values() if c.item.media_type == "movie")
+        shows = sum(1 for c in pool.values() if c.item.media_type == "tv")
+        needs_more = needs_more or movies < 2 or shows < 2
+
+    if needs_more:
+        queries = _similar_queries(source, types, request.filters)
+        batches = await asyncio.gather(
+            *(
+                provider.discover(query.media_type, query.params, language)
+                for query, _ in queries
+            )
+        )
+        for (_, keyword_hit), items in zip(queries, batches):
+            for item in items:
+                keep(item, tier=2, keyword_hit=keyword_hit)
+
+    # Relax: genre-only discover, first dropping language and era, then the
+    # rating floor, always keeping the excluded genres.
+    if len(pool) < target:
+        genres_by_type = {
+            media_type: translate_genres(
+                source_genres,
+                from_type=source.item.media_type,
+                to_type=media_type,
+            )
+            for media_type in types
+        }
+        for step in SIMILAR_LADDER_STEPS:
+            queries = [
+                PlannedQuery(
+                    media_type,
+                    discover_params(
+                        media_type,
+                        genres_by_type[media_type],
+                        "popularity.desc",
+                        request.filters,
+                        **step,
+                    ),
+                )
+                for media_type in types
+                if genres_by_type[media_type]
+            ]
+            batches = await asyncio.gather(
+                *(
+                    provider.discover(query.media_type, query.params, language)
+                    for query in queries
+                )
+            )
+            for items in batches:
+                for item in items:
+                    keep(item, tier=2)
+            if len(pool) >= target:
+                break
+
+    return rank_similar(list(pool.values()))
+
+
+def _similar_why(
+    source: SourceTitle,
+    item: MediaItem,
+    maps: GenreMaps,
+    language: str,
+) -> str:
+    """``Because you liked X: shared genres``, with a graceful fallback."""
+
+    template = SIMILAR_WHY_AR if language == "ar" else SIMILAR_WHY_EN
+    source_title = source.item.title or source.item.original_title
+    names = maps.for_type(item.media_type)
+
+    shared = [
+        genre_id
+        for genre_id in item.genre_ids
+        if genre_id in source.genre_ids and genre_id in names
+    ]
+    if not shared:
+        translated = translate_genres(
+            source.genre_ids,
+            from_type=source.item.media_type,
+            to_type=item.media_type,
+        )
+        shared = [genre_id for genre_id in translated if genre_id in names]
+    if not shared:
+        shared = [genre_id for genre_id in item.genre_ids if genre_id in names]
+
+    base = template.format(title=source_title)
+    if not shared:
+        return base
+
+    separator = "، " if language == "ar" else ", "
+    return f"{base}: {separator.join(names[genre_id] for genre_id in shared[:WHY_GENRES_MAX])}"
+
+
+async def similar(
+    provider: TMDBProvider,
+    request: SimilarRequest,
+    language: str = DEFAULT_LANGUAGE,
+    *,
+    rng: random.Random | None = None,
+) -> list[Card]:
+    """The same-vibe entry point used by ``POST /similar``."""
+
+    source = await provider.details(
+        request.source_type.value, request.source_id, language
+    )
+    pool = await similar_candidates(provider, request, source, language)
+    chosen = select_cards(pool, media_type=request.type, rng=rng)
+    return await _card_payload(
+        provider,
+        chosen,
+        lambda _candidate, item, maps: _similar_why(
+            source, item, maps, language
+        ),
+        language,
+    )

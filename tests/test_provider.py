@@ -21,10 +21,12 @@ from film_el_sahra.providers.tmdb import (
 )
 from tests.support import (
     FAKE_TOKEN,
+    details_payload,
     discover_page,
     genre_payload,
     json_response,
     movie_result,
+    person_result,
     recording_handler,
     tv_result,
 )
@@ -478,8 +480,192 @@ def test_fallback_lookup_is_cached(run_with_provider: Any) -> None:
     assert len(requests) == 2
 
 
-# -- genre maps ----------------------------------------------------------
+# -- search --------------------------------------------------------------
 
+SEARCH_RESULTS = [
+    {**movie_result(550), "media_type": "movie"},
+    person_result(),
+    {**tv_result(1399), "media_type": "tv"},
+]
+
+
+def test_search_returns_movies_and_shows_and_drops_people(
+    run_with_provider: Any,
+) -> None:
+    handler, requests = recording_handler(
+        [json_response(discover_page(*SEARCH_RESULTS))]
+    )
+
+    items = run_with_provider(
+        handler, lambda provider: provider.search("fight")
+    )
+
+    assert [item.key for item in items] == ["movie:550", "tv:1399"]
+    assert items[0].title == "Fight Club"
+    assert items[1].title == "Game of Thrones"
+    assert len(requests) == 1
+
+
+def test_search_caps_the_suggestions(run_with_provider: Any) -> None:
+    results = [
+        {**movie_result(index), "media_type": "movie"}
+        for index in range(1, 13)
+    ]
+    handler, _ = recording_handler([json_response(discover_page(*results))])
+
+    items = run_with_provider(handler, lambda provider: provider.search("dark"))
+
+    assert len(items) == 8
+    assert [item.tmdb_id for item in items] == list(range(1, 9))
+
+
+def test_search_sends_the_expected_parameters(run_with_provider: Any) -> None:
+    handler, requests = recording_handler(
+        [json_response(discover_page(*SEARCH_RESULTS))]
+    )
+
+    run_with_provider(handler, lambda provider: provider.search("  fight  "))
+
+    url = requests[0].url
+    assert url.path == "/3/search/multi"
+    assert url.params["query"] == "fight"
+    assert url.params["include_adult"] == "false"
+    assert url.params["language"] == "ar"
+    assert FAKE_TOKEN not in str(url)
+
+
+def test_search_without_a_results_list_raises(run_with_provider: Any) -> None:
+    handler, _ = recording_handler([json_response({"results": "nope"})])
+
+    with pytest.raises(ProviderError):
+        run_with_provider(handler, lambda provider: provider.search("fight"))
+
+
+def test_search_is_cached(run_with_provider: Any) -> None:
+    handler, requests = recording_handler(
+        [json_response(discover_page(*SEARCH_RESULTS))]
+    )
+
+    async def scenario(provider: Any) -> int:
+        first = await provider.search("fight")
+        second = await provider.search("fight")
+        return len(first) + len(second)
+
+    assert run_with_provider(handler, scenario) == 4
+    assert len(requests) == 1
+
+
+def test_short_search_query_is_rejected_before_a_request(
+    run_with_provider: Any,
+) -> None:
+    handler, requests = recording_handler([])
+
+    with pytest.raises(ValueError):
+        run_with_provider(handler, lambda provider: provider.search("a"))
+
+    assert requests == []
+
+
+# -- details (same-vibe source) -----------------------------------------
+
+
+def test_details_parses_movie_keywords_and_recommendations(
+    run_with_provider: Any,
+) -> None:
+    payload = details_payload(
+        movie_result(550),
+        genres=[18, 53],
+        keywords=[825, 1463],
+        recommendations=[movie_result(13), movie_result(680)],
+    )
+    handler, requests = recording_handler([json_response(payload)])
+
+    source = run_with_provider(
+        handler, lambda provider: provider.details("movie", 550, "ar")
+    )
+
+    assert source.item.tmdb_id == 550
+    assert source.item.title == "Fight Club"
+    assert source.item.year == 1999
+    assert source.genre_ids == (18, 53)
+    assert source.keyword_ids == (825, 1463)
+    assert [item.tmdb_id for item in source.recommendations] == [13, 680]
+    assert requests[0].url.path == "/3/movie/550"
+    assert requests[0].url.params["append_to_response"] == "keywords,recommendations"
+    assert requests[0].url.params["language"] == "ar"
+
+
+def test_details_reads_tv_keywords_from_the_results_key(
+    run_with_provider: Any,
+) -> None:
+    payload = details_payload(
+        tv_result(1399),
+        genres=[18, 10765],
+        keywords=[1234],
+        keyword_shape="results",
+    )
+    handler, requests = recording_handler([json_response(payload)])
+
+    source = run_with_provider(
+        handler, lambda provider: provider.details("tv", 1399, "ar")
+    )
+
+    assert source.genre_ids == (18, 10765)
+    assert source.keyword_ids == (1234,)
+    assert requests[0].url.path == "/3/tv/1399"
+
+
+def test_details_without_a_recommendations_block_returns_none(
+    run_with_provider: Any,
+) -> None:
+    payload = details_payload(movie_result(550), genres=[18])
+    payload.pop("recommendations")
+    handler, _ = recording_handler([json_response(payload)])
+
+    source = run_with_provider(
+        handler, lambda provider: provider.details("movie", 550)
+    )
+
+    assert source.recommendations == ()
+
+
+def test_details_with_an_unusable_id_raise_not_found(
+    run_with_provider: Any,
+) -> None:
+    handler, _ = recording_handler([json_response({"id": 0, "title": "Broken"})])
+
+    with pytest.raises(ProviderNotFound):
+        run_with_provider(handler, lambda provider: provider.details("movie", 1))
+
+
+def test_details_are_cached(run_with_provider: Any) -> None:
+    handler, requests = recording_handler(
+        [json_response(details_payload(movie_result(550), genres=[18]))]
+    )
+
+    async def scenario(provider: Any) -> list[int]:
+        first = await provider.details("movie", 550)
+        second = await provider.details("movie", 550)
+        return [first.item.tmdb_id, second.item.tmdb_id]
+
+    assert run_with_provider(handler, scenario) == [550, 550]
+    assert len(requests) == 1
+
+
+def test_details_rejects_bad_arguments_before_a_request(
+    run_with_provider: Any,
+) -> None:
+    handler, requests = recording_handler([])
+
+    with pytest.raises(ValueError):
+        run_with_provider(handler, lambda provider: provider.details("anime", 550))
+    with pytest.raises(ValueError):
+        run_with_provider(handler, lambda provider: provider.details("movie", 0))
+
+    assert requests == []
+
+
+# -- genre maps ----------------------------------------------------------
 
 def test_genre_maps_cover_movies_and_tv(run_with_provider: Any) -> None:
     handler, requests = recording_handler(

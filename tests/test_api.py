@@ -22,7 +22,7 @@ from film_el_sahra.providers.tmdb import (
     ProviderRateLimited,
     ProviderTimeout,
 )
-from tests.fakes import FakeProvider, make_item
+from tests.fakes import FakeProvider, make_item, make_source
 
 CARD_FIELDS = {
     "id",
@@ -263,3 +263,138 @@ def test_provider_failure_still_answers_surprise() -> None:
 
     assert response.status_code == 503
     assert "try again" in response.json()["detail"].lower()
+
+
+# -- /search -------------------------------------------------------------
+
+
+def test_search_returns_suggestions_with_the_documented_fields() -> None:
+    items = [
+        make_item(1, title="Dark", year=2017),
+        make_item(2, media_type="tv", title="Dark", year=2017),
+    ]
+    provider = FakeProvider(search=lambda query, language: items)
+
+    with api_for(provider) as client:
+        response = client.get("/search", params={"q": "  dark  "})
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert set(payload) == {"suggestions"}
+    assert [row["id"] for row in payload["suggestions"]] == [1, 2]
+    assert set(payload["suggestions"][0]) == {
+        "id",
+        "media_type",
+        "title",
+        "year",
+        "poster_url",
+    }
+    # The query is trimmed before it reaches the provider.
+    assert provider.search_calls == [("dark", "ar")]
+
+
+@pytest.mark.parametrize("query", ["a", "", "   ", "a" * 101])
+def test_search_rejects_a_bad_query_with_422(query: str) -> None:
+    with api_for(responding_provider([make_item(1)])) as client:
+        response = client.get("/search", params={"q": query})
+
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert "q" in detail[0]["loc"]
+    assert all("input" not in error for error in detail)
+
+
+def test_search_rejects_unknown_query_parameters() -> None:
+    with api_for(responding_provider([make_item(1)])) as client:
+        response = client.get("/search", params={"q": "dark", "page": "2"})
+
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert detail[0]["loc"] == ["query", "page"]
+    assert detail[0]["type"] == "extra_forbidden"
+
+
+def test_search_provider_failure_is_friendly() -> None:
+    def search(query: str, language: str) -> list[Any]:
+        raise ProviderAuthError("credentials rejected")
+
+    with api_for(FakeProvider(search=search)) as client:
+        response = client.get("/search", params={"q": "dark"})
+
+    assert response.status_code == 502
+    assert "credentials rejected" not in response.text
+    assert "TMDB" not in response.text
+
+
+# -- /similar ------------------------------------------------------------
+
+SIMILAR_BODY = {"source_id": 550, "source_type": "movie", "type": "movie"}
+
+
+def similar_provider() -> FakeProvider:
+    source = make_source(
+        recommendations=[
+            make_item(index, genre_ids=(18,), rating=9 - index * 0.1)
+            for index in range(1, 9)
+        ]
+    )
+    return FakeProvider(
+        lambda media_type, params, page: [], details=source
+    )
+
+
+def test_similar_returns_five_cards() -> None:
+    with api_for(similar_provider()) as client:
+        response = client.post("/similar", json=SIMILAR_BODY)
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert set(payload) == {"cards"}
+    assert len(payload["cards"]) == 5
+    for card in payload["cards"]:
+        assert set(card) == CARD_FIELDS
+
+
+def test_similar_surprise_returns_exactly_one_card() -> None:
+    with api_for(similar_provider()) as client:
+        response = client.post("/similar", json={**SIMILAR_BODY, "surprise": True})
+
+    assert response.status_code == 200
+    assert len(response.json()["cards"]) == 1
+
+
+def test_similar_never_returns_the_source_title() -> None:
+    source = make_source(
+        recommendations=[make_item(550, genre_ids=(18,), title="Fight Club")]
+    )
+
+    with api_for(FakeProvider(lambda media_type, params, page: [], details=source)) as client:
+        response = client.post("/similar", json={**SIMILAR_BODY, "surprise": True})
+
+    assert response.status_code == 200
+    assert response.json() == {"cards": []}
+
+
+def test_similar_rejects_a_both_source_type() -> None:
+    with api_for(similar_provider()) as client:
+        response = client.post(
+            "/similar", json={**SIMILAR_BODY, "source_type": "both"}
+        )
+
+    assert response.status_code == 422
+    assert any(
+        "source_type" in error["loc"] for error in response.json()["detail"]
+    )
+
+
+def test_similar_maps_an_unknown_source_to_404() -> None:
+    def details(media_type: str, tmdb_id: int, language: str) -> Any:
+        raise ProviderNotFound("no such title")
+
+    with api_for(FakeProvider(details=details)) as client:
+        response = client.post(
+            "/similar", json={**SIMILAR_BODY, "source_id": 999_999_999}
+        )
+
+    assert response.status_code == 404
+    assert "No matching titles" in response.json()["detail"]

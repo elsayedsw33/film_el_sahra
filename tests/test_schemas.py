@@ -13,6 +13,7 @@ from film_el_sahra.schemas import (
     LanguageCode,
     RecommendRequest,
     SearchQuery,
+    SimilarRequest,
 )
 
 
@@ -293,3 +294,106 @@ def test_short_or_long_search_query_is_rejected(query: str) -> None:
 def test_search_rejects_unknown_parameters() -> None:
     with pytest.raises(ValidationError):
         SearchQuery.model_validate({"q": "dark", "page": 2})
+
+
+# -- similar request -----------------------------------------------------
+
+
+def _similar(**overrides: Any) -> dict[str, Any]:
+    body: dict[str, Any] = {
+        "source_id": 550,
+        "source_type": "movie",
+        "type": "movie",
+    }
+    body.update(overrides)
+    return body
+
+
+def test_minimal_similar_request_is_accepted() -> None:
+    request = SimilarRequest.model_validate(_similar())
+
+    assert request.source_id == 550
+    assert request.source_type.value == "movie"
+    assert request.type.value == "movie"
+    assert request.filters.min_rating is None
+    assert request.seen == []
+    assert request.surprise is False
+
+
+def test_full_similar_request_is_accepted() -> None:
+    request = SimilarRequest.model_validate(
+        _similar(
+            source_type="tv",
+            type="both",
+            filters={"min_rating": 8, "era": "recent", "excluded_genres": [27]},
+            seen=["movie:1"],
+            surprise=True,
+        )
+    )
+
+    assert request.source_type.value == "tv"
+    assert request.type.value == "both"
+    assert request.filters.min_rating == 8
+    assert request.seen == ["movie:1"]
+    assert request.surprise is True
+
+
+def test_source_type_cannot_be_both() -> None:
+    errors = _errors(SimilarRequest, _similar(source_type="both"))
+
+    assert "source_type" in _fields(SimilarRequest, errors)
+
+
+def test_source_type_is_required() -> None:
+    body = _similar()
+    body.pop("source_type")
+
+    assert "source_type" in _fields(SimilarRequest, _errors(SimilarRequest, body))
+
+
+@pytest.mark.parametrize("source_id", [0, -1, "550", 1.5, True, 10**10])
+def test_bad_source_id_is_rejected(source_id: Any) -> None:
+    errors = _errors(SimilarRequest, _similar(source_id=source_id))
+
+    assert "source_id" in _fields(SimilarRequest, errors)
+
+
+def test_ten_digit_source_id_is_accepted() -> None:
+    request = SimilarRequest.model_validate(_similar(source_id=9_999_999_999))
+
+    assert request.source_id == 9_999_999_999
+
+
+@pytest.mark.parametrize("flag", ["true", 1, "yes", None])
+def test_surprise_must_be_a_real_boolean(flag: Any) -> None:
+    errors = _errors(SimilarRequest, _similar(surprise=flag))
+
+    assert "surprise" in _fields(SimilarRequest, errors)
+
+
+@pytest.mark.parametrize("media_type", ["movie", "tv", "both"])
+def test_every_result_type_is_accepted_for_similar(media_type: str) -> None:
+    assert (
+        SimilarRequest.model_validate(_similar(type=media_type)).type.value
+        == media_type
+    )
+
+
+def test_similar_rejects_time_for_tv() -> None:
+    errors = _errors(
+        SimilarRequest, _similar(type="tv", filters={"time": "short"})
+    )
+
+    assert "only available" in errors[0]["msg"]
+
+
+def test_similar_rejects_unknown_fields() -> None:
+    errors = _errors(SimilarRequest, _similar(page=2))
+
+    assert errors[0]["type"] == "extra_forbidden"
+
+
+def test_similar_rejects_a_bad_seen_id() -> None:
+    errors = _errors(SimilarRequest, _similar(seen=["550"]))
+
+    assert "seen" in _fields(SimilarRequest, errors)

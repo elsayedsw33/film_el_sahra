@@ -13,11 +13,12 @@ import logging
 import random
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pydantic import ValidationError
 
 from film_el_sahra.cache import TTLCache
 from film_el_sahra.config import get_settings
@@ -31,7 +32,15 @@ from film_el_sahra.providers.tmdb import (
     TMDBProvider,
     build_client,
 )
-from film_el_sahra.schemas import CardsResponse, RecommendRequest
+from film_el_sahra.schemas import (
+    CardsResponse,
+    MediaType,
+    RecommendRequest,
+    SearchQuery,
+    SimilarRequest,
+    Suggestion,
+    SuggestionsResponse,
+)
 from film_el_sahra.services import recommender
 
 logger = logging.getLogger(__name__)
@@ -115,6 +124,41 @@ def get_provider(request: Request) -> TMDBProvider:
     return provider
 
 
+def search_query(request: Request) -> SearchQuery:
+    """Validate ``GET /search``: ``q`` is the only query parameter allowed.
+
+    FastAPI would silently ignore extra query parameters, so they are rejected
+    here, and a Pydantic failure is re-raised as ``RequestValidationError`` so
+    the one 422 handler formats every validation error the same way.
+    """
+
+    params = request.query_params
+    errors: list[dict[str, Any]] = [
+        {
+            "loc": ("query", name),
+            "msg": "Extra inputs are not permitted",
+            "type": "extra_forbidden",
+        }
+        for name in sorted(set(params) - {"q"})
+    ]
+
+    query: SearchQuery | None = None
+    try:
+        query = SearchQuery.model_validate({"q": params.get("q", "")})
+    except ValidationError as exc:
+        errors.extend(
+            {
+                **error,
+                "loc": ("query", *error.get("loc", ())),
+            }
+            for error in exc.errors()
+        )
+
+    if errors or query is None:
+        raise RequestValidationError(errors)
+    return query
+
+
 @app.exception_handler(RequestValidationError)
 async def _handle_invalid_input(
     request: Request, exc: RequestValidationError
@@ -167,5 +211,42 @@ async def surprise(
         http_request.app.state.moods,
         body,
         rng=random.SystemRandom(),
+    )
+    return CardsResponse(cards=cards)
+
+
+@app.get("/search")
+async def search(
+    query: Annotated[SearchQuery, Depends(search_query)],
+    provider: Annotated[TMDBProvider, Depends(get_provider)],
+) -> SuggestionsResponse:
+    """Autocomplete suggestions for same-vibe mode, at most 8."""
+
+    items = await provider.search(query.q)
+    return SuggestionsResponse(
+        suggestions=[
+            Suggestion(
+                id=item.tmdb_id,
+                media_type=MediaType(item.media_type),
+                title=item.title or item.original_title,
+                year=item.year,
+                poster_url=item.poster_url,
+            )
+            for item in items
+        ]
+    )
+
+
+@app.post("/similar")
+async def similar(
+    body: SimilarRequest,
+    provider: Annotated[TMDBProvider, Depends(get_provider)],
+) -> CardsResponse:
+    """Five same-vibe cards, or one when ``surprise`` is set."""
+
+    cards = await recommender.similar(
+        provider,
+        body,
+        rng=random.SystemRandom() if body.surprise else None,
     )
     return CardsResponse(cards=cards)

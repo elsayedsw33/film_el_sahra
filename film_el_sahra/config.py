@@ -61,6 +61,13 @@ SURPRISE_POOL_SIZE = 10
 # Pages fetched per mood query when page 1 cannot fill the response.
 MOOD_MAX_PAGES = 3
 
+# Autocomplete suggestions returned by /search.
+SEARCH_SUGGESTIONS_MAX = 8
+
+# A source title can carry dozens of keywords; OR-joining all of them makes
+# the discover query too broad to be useful, so only the first few are used.
+SIMILAR_KEYWORDS_MAX = 10
+
 
 class ConfigError(RuntimeError):
     """Raised when the app is misconfigured. Never contains the token."""

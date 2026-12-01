@@ -10,7 +10,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from film_el_sahra.providers.tmdb import GenreMaps, MediaItem
+from film_el_sahra.providers.tmdb import GenreMaps, MediaItem, SourceTitle
 
 ARABIC_GENRES: dict[int, str] = {
     12: "مغامرة",
@@ -104,7 +104,43 @@ class DiscoverCall:
     page: int
 
 
+@dataclass
+class DetailsCall:
+    media_type: str
+    tmdb_id: int
+    language: str
+
+
+def make_source(
+    *,
+    tmdb_id: int = 550,
+    media_type: str = "movie",
+    title: str = "Fight Club",
+    year: int | None = 1999,
+    genre_ids: tuple[int, ...] = (18, 53),
+    keyword_ids: tuple[int, ...] = (),
+    recommendations: Sequence[MediaItem] = (),
+) -> SourceTitle:
+    """A source title as the provider's details call would return it."""
+
+    return SourceTitle(
+        item=make_item(
+            tmdb_id,
+            media_type=media_type,
+            title=title,
+            original_title=title,
+            year=year,
+            genre_ids=genre_ids,
+        ),
+        genre_ids=genre_ids,
+        keyword_ids=keyword_ids,
+        recommendations=tuple(recommendations),
+    )
+
+
 DiscoverFn = Callable[[str, dict[str, Any], int], Sequence[MediaItem]]
+SearchFn = Callable[[str, str], Sequence[MediaItem]]
+DetailsFn = Callable[[str, int, str], SourceTitle]
 
 
 class FakeProvider:
@@ -112,7 +148,8 @@ class FakeProvider:
 
     ``discover`` may be a callable ``(media_type, params, page) -> items`` or a
     fixed sequence returned for every query. ``genre_maps`` may be a
-    ``GenreMaps`` or an exception to raise.
+    ``GenreMaps`` or an exception to raise. ``search`` and ``details`` take the
+    same two shapes, so a test only configures what it exercises.
     """
 
     def __init__(
@@ -121,13 +158,19 @@ class FakeProvider:
         *,
         genre_maps: GenreMaps | Exception | None = None,
         fallback: Callable[[list[MediaItem]], list[MediaItem]] | None = None,
+        search: SearchFn | Sequence[MediaItem] | None = None,
+        details: SourceTitle | DetailsFn | None = None,
     ) -> None:
         self.discover_calls: list[DiscoverCall] = []
         self.genre_calls: list[str] = []
         self.fallback_calls: list[list[str]] = []
+        self.search_calls: list[tuple[str, str]] = []
+        self.details_calls: list[DetailsCall] = []
         self._discover = discover
         self._genre_maps = genre_maps
         self._fallback = fallback
+        self._search = search
+        self._details = details
 
     async def discover(
         self,
@@ -165,6 +208,26 @@ class FakeProvider:
         if self._fallback is None:
             return list(items)
         return self._fallback(list(items))
+
+    async def search(
+        self, query: str, language: str = "ar", limit: int = 8
+    ) -> list[MediaItem]:
+        self.search_calls.append((query, language))
+        if self._search is None:
+            return []
+        if callable(self._search):
+            return list(self._search(query, language))[:limit]
+        return list(self._search)[:limit]
+
+    async def details(
+        self, media_type: str, tmdb_id: int, language: str = "ar"
+    ) -> SourceTitle:
+        self.details_calls.append(DetailsCall(media_type, tmdb_id, language))
+        if isinstance(self._details, SourceTitle):
+            return self._details
+        if callable(self._details):
+            return self._details(media_type, tmdb_id, language)
+        return make_source(tmdb_id=tmdb_id, media_type=media_type)
 
     @property
     def pages(self) -> list[int]:

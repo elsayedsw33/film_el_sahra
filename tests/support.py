@@ -97,6 +97,58 @@ def genre_payload(*pairs: tuple[int, str]) -> dict[str, Any]:
     return {"genres": [{"id": genre_id, "name": name} for genre_id, name in pairs]}
 
 
+def person_result(tmdb_id: int = 287, *, name: str = "Brad Pitt") -> dict[str, Any]:
+    """A ``search/multi`` person entry, which the provider must drop."""
+
+    return {
+        "adult": False,
+        "id": tmdb_id,
+        "media_type": "person",
+        "name": name,
+        "popularity": 90.0,
+        "profile_path": "/profile.jpg",
+    }
+
+
+def details_payload(
+    result: dict[str, Any],
+    *,
+    genres: list[int] | None = None,
+    keywords: list[int] | None = None,
+    recommendations: list[dict[str, Any]] | None = None,
+    keyword_shape: str = "keywords",
+) -> dict[str, Any]:
+    """A movie/TV details payload with the appended blocks.
+
+    Movie keyword payloads nest under ``keywords.keywords``; TV uses
+    ``keywords.results``. ``keyword_shape`` picks which one is built.
+    """
+
+    payload = dict(result)
+    payload["genres"] = [
+        {"id": genre_id, "name": f"Genre {genre_id}"}
+        for genre_id in (genres or [])
+    ]
+
+    keyword_list = [
+        {"id": keyword_id, "name": f"Keyword {keyword_id}"}
+        for keyword_id in (keywords or [])
+    ]
+    if keyword_shape == "keywords":
+        payload["keywords"] = {"keywords": keyword_list}
+    else:
+        payload["keywords"] = {"results": keyword_list}
+
+    recs = list(recommendations or [])
+    payload["recommendations"] = {
+        "page": 1,
+        "results": recs,
+        "total_pages": 1,
+        "total_results": len(recs),
+    }
+    return payload
+
+
 def json_response(payload: Any, status_code: int = 200) -> httpx.Response:
     return httpx.Response(status_code=status_code, json=payload)
 

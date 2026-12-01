@@ -15,6 +15,7 @@ import httpx
 from film_el_sahra.providers.tmdb import build_client
 from tests.support import (
     FAKE_TOKEN,
+    details_payload,
     discover_page,
     genre_payload,
     json_response,
@@ -129,3 +130,25 @@ def test_genre_calls_keep_the_token_out_of_the_url(run_with_provider: Any) -> No
     assert len(requests) == 2
     for request in requests:
         assert FAKE_TOKEN not in str(request.url)
+
+
+def test_search_and_details_keep_the_token_out_of_the_url(
+    run_with_provider: Any,
+) -> None:
+    handler, requests = recording_handler(
+        [
+            json_response(discover_page({**movie_result(), "media_type": "movie"})),
+            json_response(details_payload(movie_result(550), keywords=[1])),
+        ]
+    )
+
+    async def scenario(provider: Any) -> None:
+        await provider.search("fight")
+        await provider.details("movie", 550, "ar")
+
+    run_with_provider(handler, scenario)
+
+    assert len(requests) == 2
+    for request in requests:
+        assert FAKE_TOKEN not in str(request.url)
+        assert request.headers["Authorization"] == f"Bearer {FAKE_TOKEN}"

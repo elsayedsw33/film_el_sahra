@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0d0f14">
+  <meta name="description" id="meta-description" content="اختار مزاجك أو عنوان عجبك وهات ٥ اقتراحات للسهرة في ثواني.">
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
   <title>فيلم السهره — مزاجك إيه الليلة؟</title>
   <link rel="stylesheet" href="/static/styles.css">
   <script defer src="/static/i18n.js"></script>
@@ -16,9 +18,14 @@
         <h1 id="app-title" class="app-title">فيلم السهره</h1>
         <p id="app-tagline" class="app-tagline">مزاجك إيه الليلة؟</p>
       </div>
-      <button type="button" id="lang-toggle" class="btn btn-ghost lang-toggle" aria-label="Switch language">
-        English
-      </button>
+      <div class="header-actions">
+        <button type="button" id="saved-toggle" class="btn btn-ghost" aria-expanded="false" aria-controls="saved-panel">
+          المحفوظات (0)
+        </button>
+        <button type="button" id="lang-toggle" class="btn btn-ghost lang-toggle" aria-label="Switch language">
+          English
+        </button>
+      </div>
     </header>
 
     <main id="main-content">
@@ -67,11 +74,29 @@
         <div id="mood-chips" class="chip-grid" role="group" aria-labelledby="mood-heading"></div>
       </section>
 
-      <!-- Same-vibe placeholder (implemented in Part C) -->
+      <!-- Same-vibe search panel -->
       <section id="similar-panel" class="panel is-hidden">
-        <p id="similar-placeholder" class="placeholder-note">
-          البحث بعنوان مشابه هيكون متاح في الخطوة الجاية.
-        </p>
+        <label id="similar-label" class="section-label" for="similar-input">اكتب اسم فيلم أو مسلسل عجبك</label>
+        <div class="combobox-wrap">
+          <input
+            type="search"
+            id="similar-input"
+            class="text-input"
+            role="combobox"
+            autocomplete="off"
+            aria-autocomplete="list"
+            aria-expanded="false"
+            aria-controls="similar-listbox"
+            aria-activedescendant=""
+            placeholder="مثال: Inception أو الفيل الأزرق"
+          >
+          <ul id="similar-listbox" class="suggestions-list is-hidden" role="listbox" aria-labelledby="similar-label"></ul>
+        </div>
+        <p id="similar-hint" class="hint-text is-hidden" role="status" aria-live="polite"></p>
+        <div id="chosen-chip" class="chosen-chip is-hidden">
+          <span id="chosen-label" class="chosen-label"></span>
+          <button type="button" id="clear-chosen-btn" class="clear-chip-btn" aria-label="Clear selected title">&times;</button>
+        </div>
       </section>
 
       <!-- Collapsible filters -->
@@ -163,7 +188,31 @@
           <button type="button" id="different-btn" class="btn btn-secondary">اقترحلي غيرهم</button>
         </div>
       </section>
+
+      <!-- Saved list section -->
+      <section id="saved-panel" class="panel saved-panel is-hidden" aria-labelledby="saved-heading">
+        <div class="section-head">
+          <h2 id="saved-heading" class="section-label">قائمتك المحفوظة</h2>
+          <button type="button" id="saved-close-btn" class="btn btn-ghost">إغلاق</button>
+        </div>
+        <p id="saved-empty" class="placeholder-note">لسه مفيش عناوين محفوظة.</p>
+        <div id="saved-list" class="saved-list"></div>
+      </section>
     </main>
+
+    <footer class="app-footer">
+      <p id="privacy-line" class="privacy-line">
+        بدون حسابات — مفيش أي بيانات بتتخزن على السيرفر، وقائمتك المحفوظة بتفضل في متصفحك بس.
+      </p>
+      <div class="tmdb-credits">
+        <a href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer" class="tmdb-link">
+          <img src="/static/tmdb-logo.svg" alt="TMDB" class="tmdb-logo" width="64" height="28">
+        </a>
+        <p class="tmdb-disclaimer">
+          This product uses the TMDB API but is not endorsed or certified by TMDB.
+        </p>
+      </div>
+    </footer>
   </div>
 </body>
 </html>

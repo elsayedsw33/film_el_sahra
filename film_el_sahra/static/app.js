@@ -3,14 +3,20 @@
 
   var I18N = window.FILM_I18N;
   var LANG_STORAGE_KEY = "film_el_sahra_lang";
+  var SAVED_STORAGE_KEY = "film_el_sahra_saved_v1";
   var SEEN_MAX = 300;
-  var TMDB_POSTER_PREFIX = "https://image.tmdb.org/";
+  var TMDB_POSTER_ORIGIN = "https://image.tmdb.org/";
+  var TMDB_W500_PREFIX = "https://image.tmdb.org/t/p/w500";
+  var POSTER_PATH_RE = /^\/[A-Za-z0-9_.-]+\.(jpg|jpeg|png|webp)$/;
 
   var state = {
     lang: loadLang(),
     mode: "mood",
     type: "movie",
     moods: [],
+    chosenTitle: null,
+    suggestions: [],
+    highlightIndex: -1,
     filters: {
       time: null,
       min_rating: null,
@@ -19,13 +25,20 @@
       excluded_genres: [],
     },
     seen: [],
+    saved: loadSaved(),
+    savedOpen: false,
     loading: false,
-    lastEndpoint: "/recommend",
-    hasResults: false,
+    lastSurprise: false,
+    lastCards: [],
   };
 
+  var searchTimer = null;
+  var searchController = null;
+
   var els = {
+    metaDesc: document.getElementById("meta-description"),
     langToggle: document.getElementById("lang-toggle"),
+    savedToggle: document.getElementById("saved-toggle"),
     appTitle: document.getElementById("app-title"),
     appTagline: document.getElementById("app-tagline"),
     modeMood: document.getElementById("mode-mood"),
@@ -37,7 +50,13 @@
     moodLimitNote: document.getElementById("mood-limit-note"),
     moodChips: document.getElementById("mood-chips"),
     similarPanel: document.getElementById("similar-panel"),
-    similarPlaceholder: document.getElementById("similar-placeholder"),
+    similarLabel: document.getElementById("similar-label"),
+    similarInput: document.getElementById("similar-input"),
+    similarListbox: document.getElementById("similar-listbox"),
+    similarHint: document.getElementById("similar-hint"),
+    chosenChip: document.getElementById("chosen-chip"),
+    chosenLabel: document.getElementById("chosen-label"),
+    clearChosenBtn: document.getElementById("clear-chosen-btn"),
     filtersPanel: document.getElementById("filters-panel"),
     filtersLabel: document.getElementById("filters-label"),
     filtersBadge: document.getElementById("filters-badge"),
@@ -63,6 +82,12 @@
     cardsGrid: document.getElementById("cards-grid"),
     moreActions: document.getElementById("more-actions"),
     differentBtn: document.getElementById("different-btn"),
+    savedPanel: document.getElementById("saved-panel"),
+    savedHeading: document.getElementById("saved-heading"),
+    savedCloseBtn: document.getElementById("saved-close-btn"),
+    savedEmpty: document.getElementById("saved-empty"),
+    savedList: document.getElementById("saved-list"),
+    privacyLine: document.getElementById("privacy-line"),
   };
 
   function t(key) {
@@ -84,6 +109,170 @@
       window.localStorage.setItem(LANG_STORAGE_KEY, lang);
     } catch (_err) {
       // Storage unavailable; keep working in memory.
+    }
+  }
+
+  function validateSavedItem(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    if (raw.media_type !== "movie" && raw.media_type !== "tv") return null;
+    if (!Number.isInteger(raw.id) || raw.id <= 0 || raw.id > 9999999999) return null;
+    if (typeof raw.title !== "string" || !raw.title.trim()) return null;
+
+    var year = null;
+    if (raw.year !== null && raw.year !== undefined) {
+      if (!Number.isInteger(raw.year) || raw.year < 1800 || raw.year > 2200) return null;
+      year = raw.year;
+    }
+
+    var posterPath = null;
+    if (raw.poster_path !== null && raw.poster_path !== undefined) {
+      if (typeof raw.poster_path !== "string" || !POSTER_PATH_RE.test(raw.poster_path)) {
+        return null;
+      }
+      posterPath = raw.poster_path;
+    }
+
+    return {
+      media_type: raw.media_type,
+      id: raw.id,
+      title: raw.title.trim(),
+      year: year,
+      poster_path: posterPath,
+    };
+  }
+
+  function loadSaved() {
+    try {
+      var raw = window.localStorage.getItem(SAVED_STORAGE_KEY);
+      if (!raw) return [];
+      var parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      var clean = [];
+      for (var i = 0; i < parsed.length; i += 1) {
+        var item = validateSavedItem(parsed[i]);
+        if (item) clean.push(item);
+      }
+      return clean;
+    } catch (_err) {
+      return [];
+    }
+  }
+
+  function persistSaved() {
+    try {
+      window.localStorage.setItem(SAVED_STORAGE_KEY, JSON.stringify(state.saved));
+    } catch (_err) {
+      // Storage unavailable; keep working in memory.
+    }
+  }
+
+  function extractPosterPath(posterUrl) {
+    if (typeof posterUrl !== "string") return null;
+    if (posterUrl.indexOf(TMDB_W500_PREFIX) !== 0) return null;
+    var suffix = posterUrl.slice(TMDB_W500_PREFIX.length);
+    return POSTER_PATH_RE.test(suffix) ? suffix : null;
+  }
+
+  function isSaved(mediaType, id) {
+    for (var i = 0; i < state.saved.length; i += 1) {
+      if (state.saved[i].media_type === mediaType && state.saved[i].id === id) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function toggleSavedCard(card) {
+    var idx = -1;
+    for (var i = 0; i < state.saved.length; i += 1) {
+      if (state.saved[i].media_type === card.media_type && state.saved[i].id === card.id) {
+        idx = i;
+        break;
+      }
+    }
+    if (idx !== -1) {
+      state.saved.splice(idx, 1);
+    } else {
+      state.saved.unshift({
+        media_type: card.media_type,
+        id: card.id,
+        title: card.title || "",
+        year: typeof card.year === "number" ? card.year : null,
+        poster_path: extractPosterPath(card.poster_url),
+      });
+    }
+    persistSaved();
+    renderSavedList();
+    refreshSaveButtons();
+  }
+
+  function removeSavedItem(mediaType, id) {
+    state.saved = state.saved.filter(function (item) {
+      return !(item.media_type === mediaType && item.id === id);
+    });
+    persistSaved();
+    renderSavedList();
+    refreshSaveButtons();
+  }
+
+  function refreshSaveButtons() {
+    var btns = els.cardsGrid.querySelectorAll("[data-save-key]");
+    for (var i = 0; i < btns.length; i += 1) {
+      var btn = btns[i];
+      var parts = btn.dataset.saveKey.split(":");
+      var saved = isSaved(parts[0], parseInt(parts[1], 10));
+      btn.classList.toggle("is-saved", saved);
+      btn.setAttribute("aria-pressed", saved ? "true" : "false");
+      btn.textContent = saved ? t("savedActiveBtn") : t("saveBtn");
+    }
+  }
+
+  function renderSavedList() {
+    els.savedToggle.textContent = t("savedToggle").replace("{n}", String(state.saved.length));
+    clearChildren(els.savedList);
+    els.savedEmpty.classList.toggle("is-hidden", state.saved.length > 0);
+
+    for (var i = 0; i < state.saved.length; i += 1) {
+      var item = state.saved[i];
+      var row = document.createElement("div");
+      row.className = "saved-row";
+
+      if (item.poster_path) {
+        var img = document.createElement("img");
+        img.className = "saved-poster";
+        img.src = TMDB_W500_PREFIX + item.poster_path;
+        img.alt = item.title;
+        img.loading = "lazy";
+        row.appendChild(img);
+      } else {
+        var ph = document.createElement("div");
+        ph.className = "suggestion-thumb-ph";
+        ph.textContent = "\uD83C\uDFAC";
+        row.appendChild(ph);
+      }
+
+      var info = document.createElement("div");
+      info.className = "saved-info";
+      var titleEl = document.createElement("p");
+      titleEl.className = "saved-title";
+      titleEl.textContent = item.title;
+      var metaEl = document.createElement("span");
+      metaEl.className = "saved-meta";
+      var typeLabel = item.media_type === "tv" ? t("badgeTv") : t("badgeMovie");
+      metaEl.textContent = item.year ? typeLabel + " \u2022 " + String(item.year) : typeLabel;
+      info.appendChild(titleEl);
+      info.appendChild(metaEl);
+
+      var removeBtn = document.createElement("button");
+      removeBtn.type = "button";
+      removeBtn.className = "btn btn-secondary";
+      removeBtn.textContent = t("removeBtn");
+      removeBtn.dataset.removeType = item.media_type;
+      removeBtn.dataset.removeId = String(item.id);
+
+      row.appendChild(info);
+      row.appendChild(removeBtn);
+      els.savedList.appendChild(row);
     }
   }
 
@@ -187,8 +376,6 @@
     els.modeSimilar.setAttribute("aria-selected", !isMood ? "true" : "false");
 
     els.moodPanel.classList.toggle("is-hidden", !isMood);
-    els.filtersPanel.classList.toggle("is-hidden", !isMood);
-    els.actionsPanel.classList.toggle("is-hidden", !isMood);
     els.similarPanel.classList.toggle("is-hidden", isMood);
   }
 
@@ -202,10 +389,26 @@
     }
   }
 
+  function renderChosenChip() {
+    if (!state.chosenTitle) {
+      els.chosenChip.classList.add("is-hidden");
+      els.chosenLabel.textContent = "";
+      return;
+    }
+    var item = state.chosenTitle;
+    var badge = item.media_type === "tv" ? t("badgeTv") : t("badgeMovie");
+    var label = item.title + (item.year ? " (" + String(item.year) + ")" : "") + " \u2022 " + badge;
+    els.chosenLabel.textContent = label;
+    els.chosenChip.classList.remove("is-hidden");
+  }
+
   function applyLanguage() {
     document.documentElement.lang = state.lang;
     document.documentElement.dir = state.lang === "ar" ? "rtl" : "ltr";
     document.title = t("pageTitle");
+    if (els.metaDesc) {
+      els.metaDesc.setAttribute("content", t("metaDescription"));
+    }
 
     els.appTitle.textContent = t("appTitle");
     els.appTagline.textContent = t("appTagline");
@@ -221,7 +424,8 @@
     }
 
     els.moodHeading.textContent = t("moodHeading");
-    els.similarPlaceholder.textContent = t("similarPlaceholder");
+    els.similarLabel.textContent = t("similarLabel");
+    els.similarInput.placeholder = t("similarInputPlaceholder");
     els.filtersLabel.textContent = t("filtersLabel");
     els.timeLabel.textContent = t("timeLabel");
     els.timeBothNote.textContent = t("timeBothNote");
@@ -264,9 +468,16 @@
     els.surpriseBtn.textContent = t("surpriseBtn");
     els.differentBtn.textContent = t("differentBtn");
     els.retryBtn.textContent = t("retryBtn");
+    els.savedHeading.textContent = t("savedHeading");
+    els.savedCloseBtn.textContent = t("savedClose");
+    els.savedEmpty.textContent = t("savedEmpty");
+    els.privacyLine.textContent = t("privacyLine");
 
     renderMoodChips();
     renderExcludeGenres();
+    renderChosenChip();
+    renderSavedList();
+    refreshSaveButtons();
     updateFilterBadge();
   }
 
@@ -311,7 +522,7 @@
 
     var posterWrap = document.createElement("div");
     posterWrap.className = "card-poster-wrap";
-    if (typeof card.poster_url === "string" && card.poster_url.indexOf(TMDB_POSTER_PREFIX) === 0) {
+    if (typeof card.poster_url === "string" && card.poster_url.indexOf(TMDB_POSTER_ORIGIN) === 0) {
       var img = document.createElement("img");
       img.className = "card-poster";
       img.src = card.poster_url;
@@ -375,30 +586,44 @@
       body.appendChild(whyEl);
     }
 
+    var cardActions = document.createElement("div");
+    cardActions.className = "card-actions";
+    var saveBtn = document.createElement("button");
+    saveBtn.type = "button";
+    var saved = isSaved(card.media_type, card.id);
+    saveBtn.className = "btn-save" + (saved ? " is-saved" : "");
+    saveBtn.dataset.saveKey = card.media_type + ":" + String(card.id);
+    saveBtn.setAttribute("aria-pressed", saved ? "true" : "false");
+    saveBtn.textContent = saved ? t("savedActiveBtn") : t("saveBtn");
+    saveBtn.addEventListener("click", function () {
+      toggleSavedCard(card);
+    });
+    cardActions.appendChild(saveBtn);
+    body.appendChild(cardActions);
+
     article.appendChild(posterWrap);
     article.appendChild(body);
     return article;
   }
 
   function renderCards(cards) {
+    state.lastCards = Array.isArray(cards) ? cards : [];
     clearChildren(els.cardsGrid);
-    if (!cards || cards.length === 0) {
-      state.hasResults = false;
+    if (state.lastCards.length === 0) {
       els.moreActions.classList.add("is-hidden");
       showStatus(t("noResults"), { isError: false, showRetry: false });
       return;
     }
 
     els.statusBox.classList.add("is-hidden");
-    for (var i = 0; i < cards.length; i += 1) {
-      els.cardsGrid.appendChild(buildCardElement(cards[i]));
+    for (var i = 0; i < state.lastCards.length; i += 1) {
+      els.cardsGrid.appendChild(buildCardElement(state.lastCards[i]));
     }
-    recordSeen(cards);
-    state.hasResults = true;
+    recordSeen(state.lastCards);
     els.moreActions.classList.remove("is-hidden");
   }
 
-  function buildRecommendPayload() {
+  function buildFiltersPayload() {
     var filters = {
       era: state.filters.era,
       language: state.filters.language,
@@ -410,29 +635,52 @@
     if (state.type !== "tv" && state.filters.time !== null) {
       filters.time = state.filters.time;
     }
-    return {
-      type: state.type,
-      moods: state.moods.slice(),
-      filters: filters,
-      seen: state.seen.slice(),
-      ui_language: state.lang,
-    };
+    return filters;
   }
 
-  async function fetchRecommendations(endpoint) {
+  async function runSearch(surpriseFlag) {
     if (state.loading) return;
-    if (state.moods.length === 0) {
-      showStatus(t("pickMoodFirst"), { isError: false, showRetry: false });
-      return;
+
+    var endpoint = "/recommend";
+    var payload = null;
+
+    if (state.mode === "mood") {
+      if (state.moods.length === 0) {
+        showStatus(t("pickMoodFirst"), { isError: false, showRetry: false });
+        return;
+      }
+      endpoint = surpriseFlag ? "/surprise" : "/recommend";
+      payload = {
+        type: state.type,
+        moods: state.moods.slice(),
+        filters: buildFiltersPayload(),
+        seen: state.seen.slice(),
+        ui_language: state.lang,
+      };
+    } else {
+      if (!state.chosenTitle) {
+        showStatus(t("pickTitleFirst"), { isError: false, showRetry: false });
+        return;
+      }
+      endpoint = "/similar";
+      payload = {
+        source_id: state.chosenTitle.id,
+        source_type: state.chosenTitle.media_type,
+        type: state.type,
+        filters: buildFiltersPayload(),
+        seen: state.seen.slice(),
+        surprise: Boolean(surpriseFlag),
+        ui_language: state.lang,
+      };
     }
 
-    state.lastEndpoint = endpoint;
+    state.lastSurprise = Boolean(surpriseFlag);
     setLoading(true);
     try {
       var response = await window.fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(buildRecommendPayload()),
+        body: JSON.stringify(payload),
       });
 
       if (response.status === 429) {
@@ -459,6 +707,136 @@
     }
   }
 
+  function closeSuggestions() {
+    state.suggestions = [];
+    state.highlightIndex = -1;
+    clearChildren(els.similarListbox);
+    els.similarListbox.classList.add("is-hidden");
+    els.similarInput.setAttribute("aria-expanded", "false");
+    els.similarInput.setAttribute("aria-activedescendant", "");
+  }
+
+  function updateHighlight(nextIndex) {
+    var items = els.similarListbox.querySelectorAll('[role="option"]');
+    for (var i = 0; i < items.length; i += 1) {
+      var active = i === nextIndex;
+      items[i].classList.toggle("is-highlighted", active);
+      items[i].setAttribute("aria-selected", active ? "true" : "false");
+    }
+    state.highlightIndex = nextIndex;
+    if (nextIndex >= 0 && items[nextIndex]) {
+      els.similarInput.setAttribute("aria-activedescendant", items[nextIndex].id);
+    } else {
+      els.similarInput.setAttribute("aria-activedescendant", "");
+    }
+  }
+
+  function selectSuggestion(item) {
+    state.chosenTitle = {
+      id: item.id,
+      media_type: item.media_type,
+      title: item.title,
+      year: item.year,
+    };
+    resetSeen();
+    els.similarInput.value = "";
+    els.similarHint.classList.add("is-hidden");
+    closeSuggestions();
+    renderChosenChip();
+  }
+
+  function renderSuggestions(items) {
+    clearChildren(els.similarListbox);
+    state.suggestions = items.slice(0, 8);
+    state.highlightIndex = -1;
+
+    if (state.suggestions.length === 0) {
+      els.similarListbox.classList.add("is-hidden");
+      els.similarInput.setAttribute("aria-expanded", "false");
+      els.similarHint.textContent = t("similarNoMatch");
+      els.similarHint.classList.remove("is-hidden");
+      return;
+    }
+
+    els.similarHint.classList.add("is-hidden");
+    for (var i = 0; i < state.suggestions.length; i += 1) {
+      (function (item, idx) {
+        var li = document.createElement("li");
+        li.id = "similar-option-" + String(idx);
+        li.className = "suggestion-item";
+        li.setAttribute("role", "option");
+        li.setAttribute("aria-selected", "false");
+
+        if (typeof item.poster_url === "string" && item.poster_url.indexOf(TMDB_POSTER_ORIGIN) === 0) {
+          var img = document.createElement("img");
+          img.className = "suggestion-thumb";
+          img.src = item.poster_url;
+          img.alt = "";
+          li.appendChild(img);
+        } else {
+          var ph = document.createElement("span");
+          ph.className = "suggestion-thumb-ph";
+          ph.textContent = "\uD83C\uDFAC";
+          li.appendChild(ph);
+        }
+
+        var info = document.createElement("div");
+        info.className = "suggestion-info";
+        var titleEl = document.createElement("span");
+        titleEl.className = "suggestion-title";
+        titleEl.textContent = item.title || "";
+        info.appendChild(titleEl);
+        if (item.year) {
+          var yearEl = document.createElement("span");
+          yearEl.className = "suggestion-year";
+          yearEl.textContent = String(item.year);
+          info.appendChild(yearEl);
+        }
+
+        var badge = document.createElement("span");
+        badge.className = "card-badge";
+        badge.textContent = item.media_type === "tv" ? t("badgeTv") : t("badgeMovie");
+
+        li.appendChild(info);
+        li.appendChild(badge);
+        li.addEventListener("click", function () {
+          selectSuggestion(item);
+        });
+        els.similarListbox.appendChild(li);
+      })(state.suggestions[i], i);
+    }
+
+    els.similarListbox.classList.remove("is-hidden");
+    els.similarInput.setAttribute("aria-expanded", "true");
+  }
+
+  async function fetchSuggestions(queryText) {
+    if (searchController) {
+      searchController.abort();
+    }
+    searchController = new AbortController();
+
+    try {
+      var url = "/search?q=" + encodeURIComponent(queryText) + "&lang=" + encodeURIComponent(state.lang);
+      var response = await window.fetch(url, { signal: searchController.signal });
+      if (!response.ok) {
+        if (response.status === 429) {
+          var retryAfter = parseInt(response.headers.get("Retry-After") || "60", 10);
+          var waitSeconds = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : 60;
+          els.similarHint.textContent = t("errorRateLimit").replace("{n}", String(waitSeconds));
+          els.similarHint.classList.remove("is-hidden");
+        }
+        closeSuggestions();
+        return;
+      }
+      var data = await response.json();
+      renderSuggestions(Array.isArray(data.suggestions) ? data.suggestions : []);
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+      closeSuggestions();
+    }
+  }
+
   function wireEvents() {
     els.langToggle.addEventListener("click", function () {
       state.lang = state.lang === "ar" ? "en" : "ar";
@@ -466,14 +844,84 @@
       applyLanguage();
     });
 
+    els.savedToggle.addEventListener("click", function () {
+      state.savedOpen = !state.savedOpen;
+      els.savedPanel.classList.toggle("is-hidden", !state.savedOpen);
+      els.savedToggle.setAttribute("aria-expanded", state.savedOpen ? "true" : "false");
+    });
+
+    els.savedCloseBtn.addEventListener("click", function () {
+      state.savedOpen = false;
+      els.savedPanel.classList.add("is-hidden");
+      els.savedToggle.setAttribute("aria-expanded", "false");
+    });
+
+    els.savedList.addEventListener("click", function (event) {
+      var btn = event.target.closest("[data-remove-id]");
+      if (!btn) return;
+      removeSavedItem(btn.dataset.removeType, parseInt(btn.dataset.removeId, 10));
+    });
+
     els.modeMood.addEventListener("click", function () {
       state.mode = "mood";
+      resetSeen();
       updateModeUI();
     });
 
     els.modeSimilar.addEventListener("click", function () {
       state.mode = "similar";
+      resetSeen();
       updateModeUI();
+    });
+
+    els.similarInput.addEventListener("input", function () {
+      var q = els.similarInput.value.trim();
+      if (searchTimer) {
+        window.clearTimeout(searchTimer);
+      }
+      if (q.length < 2) {
+        if (searchController) searchController.abort();
+        els.similarHint.classList.add("is-hidden");
+        closeSuggestions();
+        return;
+      }
+      searchTimer = window.setTimeout(function () {
+        fetchSuggestions(q);
+      }, 300);
+    });
+
+    els.similarInput.addEventListener("keydown", function (event) {
+      if (event.key === "Escape") {
+        closeSuggestions();
+        return;
+      }
+      if (state.suggestions.length === 0) {
+        if (event.key === "Enter") {
+          event.preventDefault();
+        }
+        return;
+      }
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        var next = (state.highlightIndex + 1) % state.suggestions.length;
+        updateHighlight(next);
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        var prev = state.highlightIndex <= 0 ? state.suggestions.length - 1 : state.highlightIndex - 1;
+        updateHighlight(prev);
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        if (state.highlightIndex >= 0 && state.suggestions[state.highlightIndex]) {
+          selectSuggestion(state.suggestions[state.highlightIndex]);
+        }
+      }
+    });
+
+    els.clearChosenBtn.addEventListener("click", function () {
+      state.chosenTitle = null;
+      resetSeen();
+      renderChosenChip();
+      els.similarInput.focus();
     });
 
     els.typeGroup.addEventListener("click", function (event) {
@@ -547,19 +995,19 @@
     });
 
     els.findBtn.addEventListener("click", function () {
-      fetchRecommendations("/recommend");
+      runSearch(false);
     });
 
     els.surpriseBtn.addEventListener("click", function () {
-      fetchRecommendations("/surprise");
+      runSearch(true);
     });
 
     els.differentBtn.addEventListener("click", function () {
-      fetchRecommendations("/recommend");
+      runSearch(false);
     });
 
     els.retryBtn.addEventListener("click", function () {
-      fetchRecommendations(state.lastEndpoint);
+      runSearch(state.lastSurprise);
     });
   }
 

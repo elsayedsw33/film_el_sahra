@@ -3,11 +3,167 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>فيلم السهره — Film El-Sahra</title>
+  <meta name="theme-color" content="#0d0f14">
+  <title>فيلم السهره — مزاجك إيه الليلة؟</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script defer src="/static/i18n.js"></script>
+  <script defer src="/static/app.js"></script>
 </head>
 <body>
-  <main id="app">
-    <h1>فيلم السهره</h1>
-  </main>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand">
+        <h1 id="app-title" class="app-title">فيلم السهره</h1>
+        <p id="app-tagline" class="app-tagline">مزاجك إيه الليلة؟</p>
+      </div>
+      <button type="button" id="lang-toggle" class="btn btn-ghost lang-toggle" aria-label="Switch language">
+        English
+      </button>
+    </header>
+
+    <main id="main-content">
+      <!-- Mode toggle -->
+      <section class="panel" aria-label="Search mode">
+        <div class="segmented" role="tablist" id="mode-tablist">
+          <button
+            type="button"
+            role="tab"
+            id="mode-mood"
+            class="seg-btn is-active"
+            data-mode="mood"
+            aria-selected="true"
+          >
+            حسب المزاج
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="mode-similar"
+            class="seg-btn"
+            data-mode="similar"
+            aria-selected="false"
+          >
+            نفس جو...
+          </button>
+        </div>
+      </section>
+
+      <!-- Type selector (shared) -->
+      <section class="panel">
+        <h2 id="type-heading" class="section-label">عايز تتفرج على إيه؟</h2>
+        <div class="segmented" role="radiogroup" aria-labelledby="type-heading" id="type-group">
+          <button type="button" class="seg-btn is-active" data-type="movie" aria-pressed="true">فيلم</button>
+          <button type="button" class="seg-btn" data-type="tv" aria-pressed="false">مسلسل</button>
+          <button type="button" class="seg-btn" data-type="both" aria-pressed="false">الاتنين</button>
+        </div>
+      </section>
+
+      <!-- Mood mode panel -->
+      <section id="mood-panel" class="panel">
+        <div class="section-head">
+          <h2 id="mood-heading" class="section-label">اختار مزاجك (من ١ لـ ٣)</h2>
+          <span id="mood-limit-note" class="hint-text" role="status" aria-live="polite"></span>
+        </div>
+        <div id="mood-chips" class="chip-grid" role="group" aria-labelledby="mood-heading"></div>
+      </section>
+
+      <!-- Same-vibe placeholder (implemented in Part C) -->
+      <section id="similar-panel" class="panel is-hidden">
+        <p id="similar-placeholder" class="placeholder-note">
+          البحث بعنوان مشابه هيكون متاح في الخطوة الجاية.
+        </p>
+      </section>
+
+      <!-- Collapsible filters -->
+      <section id="filters-panel" class="panel">
+        <details id="filters-details" class="filters-details">
+          <summary id="filters-summary" class="filters-summary">
+            <span id="filters-label">فلاتر اختيارية</span>
+            <span id="filters-badge" class="filters-badge is-hidden"></span>
+          </summary>
+
+          <div class="filters-body">
+            <!-- Time available (movies only) -->
+            <div id="time-filter-group" class="filter-group">
+              <div class="section-head">
+                <label id="time-label" class="filter-label">الوقت المتاح</label>
+                <span id="time-both-note" class="hint-text is-hidden">ينطبق على الأفلام فقط</span>
+              </div>
+              <div id="time-options" class="chip-row" role="group" aria-labelledby="time-label">
+                <button type="button" class="chip is-active" data-time="" aria-pressed="true">أي وقت</button>
+                <button type="button" class="chip" data-time="short" aria-pressed="false">قصير (≤ ١٠٠ د)</button>
+                <button type="button" class="chip" data-time="medium" aria-pressed="false">متوسط (١٠١–١٤٠ د)</button>
+                <button type="button" class="chip" data-time="long" aria-pressed="false">طويل (&gt; ١٤٠ د)</button>
+              </div>
+            </div>
+
+            <!-- Minimum rating -->
+            <div class="filter-group">
+              <label id="rating-label" class="filter-label">أقل تقييم</label>
+              <div id="rating-options" class="chip-row" role="group" aria-labelledby="rating-label">
+                <button type="button" class="chip is-active" data-rating="" aria-pressed="true">أي تقييم</button>
+                <button type="button" class="chip" data-rating="6" aria-pressed="false">6+</button>
+                <button type="button" class="chip" data-rating="7" aria-pressed="false">7+</button>
+                <button type="button" class="chip" data-rating="8" aria-pressed="false">8+</button>
+              </div>
+            </div>
+
+            <!-- Release era -->
+            <div class="filter-group">
+              <label id="era-label" class="filter-label">الفترة</label>
+              <div id="era-options" class="chip-row" role="group" aria-labelledby="era-label">
+                <button type="button" class="chip is-active" data-era="any" aria-pressed="true">أي وقت</button>
+                <button type="button" class="chip" data-era="recent" aria-pressed="false">حديث (٢٠٠٠+)</button>
+                <button type="button" class="chip" data-era="old" aria-pressed="false">قديم (قبل ٢٠٠٠)</button>
+              </div>
+            </div>
+
+            <!-- Original language -->
+            <div class="filter-group">
+              <label id="lang-label" class="filter-label" for="origin-lang-select">اللغة الأصلية</label>
+              <select id="origin-lang-select" class="select-input">
+                <option value="any">أي لغة</option>
+                <option value="ar">العربية</option>
+                <option value="en">الإنجليزية</option>
+                <option value="ko">الكورية</option>
+                <option value="tr">التركية</option>
+                <option value="hi">الهندية</option>
+                <option value="es">الإسبانية</option>
+                <option value="fr">الفرنسية</option>
+                <option value="ja">اليابانية</option>
+              </select>
+            </div>
+
+            <!-- Exclude genres -->
+            <div class="filter-group">
+              <label id="exclude-label" class="filter-label">استبعد تصنيفات</label>
+              <div id="exclude-genres" class="chip-row" role="group" aria-labelledby="exclude-label"></div>
+            </div>
+          </div>
+        </details>
+      </section>
+
+      <!-- Primary actions -->
+      <section id="actions-panel" class="actions-bar">
+        <button type="button" id="find-btn" class="btn btn-primary">دوّر لي</button>
+        <button type="button" id="surprise-btn" class="btn btn-secondary">فاجئني</button>
+      </section>
+
+      <!-- Status & results -->
+      <section id="results-section" class="results-section" aria-live="polite">
+        <div id="status-box" class="status-box is-hidden" role="status">
+          <p id="status-message" class="status-message"></p>
+          <button type="button" id="retry-btn" class="btn btn-secondary is-hidden">جرّب تاني</button>
+        </div>
+
+        <div id="skeleton-grid" class="cards-grid is-hidden" aria-hidden="true"></div>
+        <div id="cards-grid" class="cards-grid"></div>
+
+        <div id="more-actions" class="more-actions is-hidden">
+          <button type="button" id="different-btn" class="btn btn-secondary">اقترحلي غيرهم</button>
+        </div>
+      </section>
+    </main>
+  </div>
 </body>
 </html>

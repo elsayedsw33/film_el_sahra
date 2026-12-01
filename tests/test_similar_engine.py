@@ -262,7 +262,8 @@ def test_tier_one_ignores_the_time_filter() -> None:
 # -- both types ----------------------------------------------------------
 
 
-def test_both_returns_two_of_each_type() -> None:    source = make_source(genre_ids=(18,))
+def test_both_returns_two_of_each_type() -> None:
+    source = make_source(genre_ids=(18,))
     movies = [
         make_item(index, genre_ids=(18,), rating=9 - index * 0.1)
         for index in range(1, 7)

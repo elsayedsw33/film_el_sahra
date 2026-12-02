@@ -26,10 +26,10 @@ from pydantic import (
 from film_el_sahra.config import SEEN_ID_PATTERN, SEEN_IDS_MAX
 from film_el_sahra.moods import MOVIE_GENRE_IDS, TV_GENRE_IDS, get_moods
 
-# Genre IDs the "exclude genres" picker can use: the union of the official
+# Genre IDs the "include genres" picker can use: the union of the official
 # movie and TV lists, so a TV-only genre such as 10765 is valid too.
-EXCLUDED_GENRE_IDS: frozenset[int] = MOVIE_GENRE_IDS | TV_GENRE_IDS
-EXCLUDED_GENRES_MAX = len(EXCLUDED_GENRE_IDS)
+FILTERABLE_GENRE_IDS: frozenset[int] = MOVIE_GENRE_IDS | TV_GENRE_IDS
+FILTERABLE_GENRES_MAX = len(FILTERABLE_GENRE_IDS)
 
 # Mood IDs are short ASCII slugs from moods.json.
 MOOD_ID_MAX_LENGTH = 40
@@ -84,27 +84,27 @@ class Filters(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     min_rating: Literal[6, 7, 8] | None = None
-    age_18_plus: Annotated[bool, Field(strict=True)] = False
+    exclude_18_plus: Annotated[bool, Field(strict=True)] = False
     era: Era = Era.ANY
     language: LanguageCode = LanguageCode.ANY
-    excluded_genres: list[GenreId] = Field(
-        default_factory=list, max_length=EXCLUDED_GENRES_MAX
+    included_genres: list[GenreId] = Field(
+        default_factory=list, max_length=FILTERABLE_GENRES_MAX
     )
     time: TimeBucket | None = None
     actor_id: Annotated[int, Field(strict=True, gt=0, le=9_999_999_999)] | None = None
     actor_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)] | None = None
 
-    @field_validator("excluded_genres")
+    @field_validator("included_genres")
     @classmethod
     def _known_genres_only(cls, value: list[int]) -> list[int]:
-        unknown = [genre for genre in value if genre not in EXCLUDED_GENRE_IDS]
+        unknown = [genre for genre in value if genre not in FILTERABLE_GENRE_IDS]
         if unknown:
             raise ValueError(
-                "excluded_genres must be TMDB genre IDs from the official "
+                "included_genres must be TMDB genre IDs from the official "
                 "movie and TV lists."
             )
         if len(set(value)) != len(value):
-            raise ValueError("excluded_genres must not repeat a genre.")
+            raise ValueError("included_genres must not repeat a genre.")
         return value
 
     @model_validator(mode="after")

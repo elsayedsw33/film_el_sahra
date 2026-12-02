@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from film_el_sahra.config import REQUEST_BODY_MAX_BYTES
 from film_el_sahra.main import app, get_provider
-from film_el_sahra.schemas import EXCLUDED_GENRE_IDS
+from film_el_sahra.schemas import FILTERABLE_GENRE_IDS
 from tests.fakes import FakeProvider, make_item
 
 
@@ -82,7 +82,7 @@ def test_largest_valid_recommend_request_fits_under_limit() -> None:
             "min_rating": 8,
             "era": "recent",
             "language": "ko",
-            "excluded_genres": sorted(EXCLUDED_GENRE_IDS),
+            "included_genres": sorted(FILTERABLE_GENRE_IDS),
             "time": "long",
         },
         "seen": [f"movie:{1_000_000_000 + index}" for index in range(300)],

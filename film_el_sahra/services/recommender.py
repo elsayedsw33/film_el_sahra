@@ -142,14 +142,14 @@ def filter_params(
 
     params: dict[str, Any] = {}
 
-    if filters.excluded_genres:
-        params["without_genres"] = ",".join(
-            str(genre_id) for genre_id in filters.excluded_genres
+    if filters.included_genres:
+        params["with_genres"] = "|".join(
+            str(genre_id) for genre_id in filters.included_genres
         )
 
-    if filters.age_18_plus:
+    if filters.exclude_18_plus:
         params["certification_country"] = "US"
-        params["certification.gte"] = "R" if media_type == "movie" else "TV-MA"
+        params["certification.lte"] = "PG-13" if media_type == "movie" else "TV-14"
 
     if filters.actor_id is not None:
         params["with_cast"] = str(filters.actor_id)
@@ -202,20 +202,21 @@ def discover_params(
     use_era: bool = True,
     use_rating: bool = True,
 ) -> dict[str, Any]:
-    """Build one mood query. Genres are OR-joined, never AND-joined."""
+    """OR mood genres, then AND them with the user's selected genre group."""
 
-    params: dict[str, Any] = {
-        "with_genres": "|".join(str(genre_id) for genre_id in genre_ids),
-        "sort_by": sort_by,
-    }
-    params.update(
-        filter_params(
-            filters,
-            media_type,
-            use_language=use_language,
-            use_era=use_era,
-            use_rating=use_rating,
-        )
+    params: dict[str, Any] = {"sort_by": sort_by}
+    mood_genres = "|".join(str(genre_id) for genre_id in genre_ids)
+    filters = filter_params(
+        filters,
+        media_type,
+        use_language=use_language,
+        use_era=use_era,
+        use_rating=use_rating,
+    )
+    selected_genres = filters.pop("with_genres", None)
+    params.update(filters)
+    params["with_genres"] = (
+        f"{mood_genres},{selected_genres}" if selected_genres else mood_genres
     )
     return params
 
@@ -374,7 +375,7 @@ async def mood_candidates(
     filters = request.filters
     seen = frozenset(request.seen)
 
-    if filters.actor_id is not None and not filters.age_18_plus:
+    if filters.actor_id is not None and not filters.exclude_18_plus:
         credits = await provider.person_credits(filters.actor_id, language)
         eligible = [
             item
@@ -673,8 +674,8 @@ def _matches_filters(item: MediaItem, filters: Filters) -> bool:
     runtime, and decision 3 says the time filter applies to tier 2 only.
     """
 
-    if filters.excluded_genres and set(item.genre_ids) & set(
-        filters.excluded_genres
+    if filters.included_genres and not (
+        set(item.genre_ids) & set(filters.included_genres)
     ):
         return False
 
@@ -806,7 +807,7 @@ async def similar_candidates(
     source_genres = source.genre_ids or source.item.genre_ids
     seen = frozenset(request.seen) | {source.item.key}
     actor_keys: set[str] | None = None
-    if request.filters.actor_id is not None and not request.filters.age_18_plus:
+    if request.filters.actor_id is not None and not request.filters.exclude_18_plus:
         actor_credits = await provider.person_credits(request.filters.actor_id, language)
         actor_keys = {item.key for item in actor_credits}
     pool: dict[str, SimilarCandidate] = {}
@@ -826,8 +827,8 @@ async def similar_candidates(
             source_genres=source_genres,
         )
 
-    # Recommendations lack certification data, so skip them for the 18+ filter.
-    if not request.filters.age_18_plus:
+    # Recommendations lack certification data, so skip them when hiding mature titles.
+    if not request.filters.exclude_18_plus:
         for item in source.recommendations:
             if _matches_filters(item, request.filters):
                 keep(item, tier=1)

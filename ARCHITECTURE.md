@@ -74,8 +74,8 @@ Sort order is stored per media type — `sort_by_movie` and `sort_by_tv` — bec
 ```mermaid
 flowchart TD
     V1["POST /similar<br/>source id + source type + result type<br/>+ filters + seen list + optional surprise flag"] --> V2["GET /movie or /tv with<br/>append_to_response=keywords,recommendations"]
-    V2 --> V3["Tier 1: recommendation results<br/>keep requested type, drop the source title,<br/>drop adult=true, apply rating, language, era,<br/>excluded genres"]
-    V3 --> V4["Tier 2: discover on the source title's genres<br/>OR its keyword IDs, plus a genre-only query"]
+    V2 --> V3["Tier 1: recommendation results<br/>keep requested type, drop the source title,<br/>drop adult=true, apply rating, language, era,<br/>and require selected genres"]
+    V3 --> V4["Tier 2: discover on source genres or keywords<br/>AND selected include-genres filter"]
     V4 --> V5["Rank: tier 1 first,<br/>then shared genre count,<br/>then shared keyword count, then rating"]
     V5 --> V6{"5 unseen cards?"}
     V6 -->|"yes"| V9{"surprise flag set?"}
@@ -85,7 +85,7 @@ flowchart TD
     V9 -->|"no"| V8["Return 5 cards<br/>Because you liked X: shared genres"]
 ```
 
-Recommendations are capped at roughly two pages and accept no filters, and they do not honour `include_adult`. They are therefore treated as a ranked starting tier, not as the answer. The discover pass on the source title's genres and keywords is what guarantees five cards and what makes the movie-to-TV case work, since recommendations for a movie only ever return movies.
+Recommendations are capped at roughly two pages and accept no filters, and they do not honour `include_adult` or certifications. They are therefore used only when selected filters can be checked locally; the discover pass applies the selected genre and mature-rating filters. A result may contain fewer than five cards when filters leave too few matches.
 
 **Surprise me** in this mode is the same route with `surprise: true`. The service runs the identical pipeline and then returns one random card from the ranked pool instead of five, so a surprise pick still respects the filters, the result type and the no-repeat list. Mood mode keeps its own `POST /surprise`, which shares the mood pool.
 

@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 from film_el_sahra.config import ALLOWED_LANGUAGES, SEEN_IDS_MAX
 from film_el_sahra.schemas import (
-    EXCLUDED_GENRE_IDS,
+    FILTERABLE_GENRE_IDS,
     LanguageCode,
     RecommendRequest,
     SearchQuery,
@@ -42,10 +42,10 @@ def test_minimal_mood_request_is_accepted() -> None:
     assert request.type.value == "movie"
     assert request.moods == ["happy"]
     assert request.filters.min_rating is None
-    assert request.filters.age_18_plus is False
+    assert request.filters.exclude_18_plus is False
     assert request.filters.era.value == "any"
     assert request.filters.language.value == "any"
-    assert request.filters.excluded_genres == []
+    assert request.filters.included_genres == []
     assert request.filters.time is None
     assert request.seen == []
 
@@ -66,7 +66,7 @@ def test_every_documented_mood_is_accepted(mood: str, genre: int) -> None:
     request = RecommendRequest.model_validate(_body(moods=[mood]))
 
     assert request.moods == [mood]
-    assert genre in EXCLUDED_GENRE_IDS
+    assert genre in FILTERABLE_GENRE_IDS
 
 
 @pytest.mark.parametrize("media_type", ["movie", "tv", "both"])
@@ -84,7 +84,7 @@ def test_full_filter_set_is_accepted() -> None:
                 "min_rating": 7,
                 "era": "recent",
                 "language": "ko",
-                "excluded_genres": [27, 10765],
+                "included_genres": [27, 10765],
                 "time": "medium",
             },
             seen=["movie:550", "tv:1399"],
@@ -94,7 +94,7 @@ def test_full_filter_set_is_accepted() -> None:
     assert request.filters.min_rating == 7
     assert request.filters.era.value == "recent"
     assert request.filters.language.value == "ko"
-    assert request.filters.excluded_genres == [27, 10765]
+    assert request.filters.included_genres == [27, 10765]
     assert request.filters.time.value == "medium"
     assert request.seen == ["movie:550", "tv:1399"]
 
@@ -166,17 +166,17 @@ def test_documented_min_rating_presets_are_accepted(rating: int) -> None:
 
 def test_18_plus_filter_requires_a_boolean() -> None:
     request = RecommendRequest.model_validate(
-        _body(filters={"age_18_plus": True})
+        _body(filters={"exclude_18_plus": True})
     )
 
-    assert request.filters.age_18_plus is True
+    assert request.filters.exclude_18_plus is True
 
 
 @pytest.mark.parametrize("value", ["true", 1, None])
 def test_18_plus_filter_rejects_non_boolean_values(value: Any) -> None:
-    errors = _errors(RecommendRequest, _body(filters={"age_18_plus": value}))
+    errors = _errors(RecommendRequest, _body(filters={"exclude_18_plus": value}))
 
-    assert "age_18_plus" in _fields(RecommendRequest, errors)
+    assert "exclude_18_plus" in _fields(RecommendRequest, errors)
 
 
 def test_unknown_era_is_rejected() -> None:
@@ -229,22 +229,22 @@ def test_actor_filter_cannot_be_combined_with_runtime_filter() -> None:
 
 def test_unknown_excluded_genre_is_rejected() -> None:
     errors = _errors(
-        RecommendRequest, _body(filters={"excluded_genres": [999_999]})
+        RecommendRequest, _body(filters={"included_genres": [999_999]})
     )
 
-    assert "excluded_genres" in _fields(RecommendRequest, errors)
+    assert "included_genres" in _fields(RecommendRequest, errors)
 
 
 def test_duplicate_excluded_genre_is_rejected() -> None:
-    errors = _errors(RecommendRequest, _body(filters={"excluded_genres": [27, 27]}))
+    errors = _errors(RecommendRequest, _body(filters={"included_genres": [27, 27]}))
 
-    assert "excluded_genres" in _fields(RecommendRequest, errors)
+    assert "included_genres" in _fields(RecommendRequest, errors)
 
 
 def test_genre_given_as_a_string_is_rejected() -> None:
-    errors = _errors(RecommendRequest, _body(filters={"excluded_genres": ["27"]}))
+    errors = _errors(RecommendRequest, _body(filters={"included_genres": ["27"]}))
 
-    assert "excluded_genres" in _fields(RecommendRequest, errors)
+    assert "included_genres" in _fields(RecommendRequest, errors)
 
 
 def test_sorting_cannot_be_requested() -> None:
@@ -350,7 +350,7 @@ def test_full_similar_request_is_accepted() -> None:
         _similar(
             source_type="tv",
             type="both",
-            filters={"min_rating": 8, "era": "recent", "excluded_genres": [27]},
+            filters={"min_rating": 8, "era": "recent", "included_genres": [27]},
             seen=["movie:1"],
             surprise=True,
         )

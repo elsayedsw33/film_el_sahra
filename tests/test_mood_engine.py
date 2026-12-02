@@ -207,7 +207,7 @@ def test_every_filter_becomes_a_tmdb_parameter() -> None:
                     "min_rating": 8,
                     "era": "old",
                     "language": "ko",
-                    "excluded_genres": [27, 10765],
+                    "included_genres": [27, 10765],
                     "time": "medium",
                 }
             ),
@@ -218,22 +218,22 @@ def test_every_filter_becomes_a_tmdb_parameter() -> None:
     assert params["vote_average.gte"] == 8
     assert params["vote_count.gte"] == 200
     assert params["with_original_language"] == "ko"
-    assert params["without_genres"] == "27,10765"
+    assert params["with_genres"] == "35|10751|12|16,27|10765"
     assert params["primary_release_date.lte"] == "1999-12-31"
     assert params["with_runtime.gte"] == 101
     assert params["with_runtime.lte"] == 140
 
 
-def test_18_plus_discover_parameters_use_mature_us_ratings() -> None:
-    filters = body(filters={"age_18_plus": True}).filters
+def test_exclude_18_plus_uses_safe_us_rating_limits() -> None:
+    filters = body(filters={"exclude_18_plus": True}).filters
 
     movie_params = recommender.filter_params(filters, "movie")
     tv_params = recommender.filter_params(filters, "tv")
 
     assert movie_params["certification_country"] == "US"
-    assert movie_params["certification.gte"] == "R"
+    assert movie_params["certification.lte"] == "PG-13"
     assert tv_params["certification_country"] == "US"
-    assert tv_params["certification.gte"] == "TV-MA"
+    assert tv_params["certification.lte"] == "TV-14"
 
 
 def test_actor_filter_becomes_tmdb_cast_parameter() -> None:
@@ -242,23 +242,32 @@ def test_actor_filter_becomes_tmdb_cast_parameter() -> None:
     assert recommender.filter_params(filters, "movie")["with_cast"] == "287"
 
 
-def test_18_plus_filter_uses_mature_certification_for_each_media_type() -> None:
+def test_selected_genres_are_required_in_addition_to_the_mood_genres() -> None:
+    request_filters = body(filters={"included_genres": [27, 53]}).filters
+    params = recommender.discover_params(
+        "movie", (35, 10751), "popularity.desc", request_filters
+    )
+
+    assert params["with_genres"] == "35|10751,27|53"
+
+
+def test_exclude_18_plus_uses_safe_certification_for_each_media_type() -> None:
     provider = FakeProvider(lambda media_type, params, page: [make_item(1, media_type=media_type)])
 
     run(
         recommender.mood_candidates(
             provider,
             catalog(),
-            body(type="both", filters={"age_18_plus": True}),
+            body(type="both", filters={"exclude_18_plus": True}),
         )
     )
 
     movie_call = next(call for call in provider.discover_calls if call.media_type == "movie")
     tv_call = next(call for call in provider.discover_calls if call.media_type == "tv")
     assert movie_call.params["certification_country"] == "US"
-    assert movie_call.params["certification.gte"] == "R"
+    assert movie_call.params["certification.lte"] == "PG-13"
     assert tv_call.params["certification_country"] == "US"
-    assert tv_call.params["certification.gte"] == "TV-MA"
+    assert tv_call.params["certification.lte"] == "TV-14"
 
 
 def test_tv_uses_first_air_date_and_never_runtime() -> None:
@@ -360,7 +369,7 @@ def test_fallback_keeps_language_era_and_rating_filters_and_returns_partial_pool
         assert call.params["vote_count.gte"] == 200
 
 
-def test_ladder_keeps_the_excluded_genres() -> None:
+def test_ladder_keeps_the_included_genres() -> None:
     item = make_item(1)
 
     def discover(media_type: str, params: dict[str, Any], page: int) -> list[Any]:
@@ -368,10 +377,10 @@ def test_ladder_keeps_the_excluded_genres() -> None:
 
     provider = FakeProvider(discover)
 
-    cards = cards_for(provider, body(filters={"excluded_genres": [27]}))
+    cards = cards_for(provider, body(filters={"included_genres": [27]}))
 
     assert cards
-    assert all(call.params.get("without_genres") == "27" for call in provider.discover_calls)
+    assert all("27" in call.params.get("with_genres", "") for call in provider.discover_calls)
 
 
 def test_empty_pool_returns_no_cards() -> None:

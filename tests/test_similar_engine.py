@@ -67,7 +67,7 @@ def test_tier_one_recommendations_come_before_better_rated_finds() -> None:
     assert provider.details_calls[0].media_type == "movie"
 
 
-def test_18_plus_skips_unrated_recommendations_and_uses_certified_discover() -> None:
+def test_exclude_18_plus_skips_unrated_recommendations_and_caps_certification() -> None:
     source = make_source(
         genre_ids=(18,),
         recommendations=[make_item(1, genre_ids=(18,))],
@@ -77,11 +77,11 @@ def test_18_plus_skips_unrated_recommendations_and_uses_certified_discover() -> 
         lambda media_type, params, page: [make_item(2, genre_ids=(18,))],
     )
 
-    cards = cards_for(provider, body(filters={"age_18_plus": True}))
+    cards = cards_for(provider, body(filters={"exclude_18_plus": True}))
 
     assert [card.id for card in cards] == [2]
     assert all(call.params["certification_country"] == "US" for call in provider.discover_calls)
-    assert all(call.params["certification.gte"] == "R" for call in provider.discover_calls)
+    assert all(call.params["certification.lte"] == "PG-13" for call in provider.discover_calls)
 
 
 def test_recommendations_ignored_when_the_result_type_is_the_other_one() -> None:
@@ -241,7 +241,7 @@ def test_tier_one_respects_the_rating_floor_and_vote_count() -> None:
     assert [card.id for card in cards] == [3]
 
 
-def test_tier_one_respects_language_era_and_excluded_genres() -> None:
+def test_tier_one_respects_language_era_and_included_genres() -> None:
     source = make_source(
         recommendations=[
             make_item(1, genre_ids=(18,), original_language="ko"),
@@ -258,7 +258,7 @@ def test_tier_one_respects_language_era_and_excluded_genres() -> None:
             filters={
                 "language": "en",
                 "era": "recent",
-                "excluded_genres": [27],
+                "included_genres": [27],
             }
         ),
     )

@@ -80,10 +80,10 @@ Each of the 5 cards shows:
 |---|---|
 | Time available | Short / Medium / Long (movie runtime only; the control is hidden when the type is TV) |
 | Minimum rating | Presets 6+, 7+, 8+ (a minimum vote count applies: 200 for movies, 100 for TV) |
-| 18+ age rating | Optional; US movie certification R and above, or TV certification TV-MA |
+| Hide 18+ titles | Optional; excludes movies above US PG-13 and TV shows above TV-14 |
 | Release era | Old (before 2000) / Recent (2000 and later) / Any |
 | Original language | Any / Arabic / English / Korean / Turkish / Hindi / Spanish / French / Japanese |
-| Exclude genres | Multi-select |
+| Include genres | Multi-select; results must match at least one selected genre as well as the mood/title search |
 | Actor | Optional actor search; narrows either recommendation mode to titles featuring the selected actor |
 
 Time buckets: up to 100 minutes is Short, 101-140 is Medium, over 140 is Long. TV ignores the time filter because TMDB runtime data for shows is missing or zero too often to filter on. The time filter is unavailable when an actor is selected because TMDB cast credits do not include reliable runtime values.
@@ -102,7 +102,7 @@ Time buckets: up to 100 minutes is Short, 101-140 is Medium, over 140 is Long. T
 - The key is a TMDB v4 read access token, sent as an `Authorization: Bearer` header. It is never passed as a URL parameter, so it cannot leak into logs or proxy history.
 - TMDB access goes through a provider class so it can be swapped or mocked in tests.
 - Responses are cached in memory (TTL 1 hour, at most 500 entries, oldest evicted first) to save quota, keep memory bounded on a small instance, and speed up repeat requests.
-- Adult content is always excluded (`include_adult=false`).
+- TMDB adult-catalog content is always excluded (`include_adult=false`). The optional mature-rating filter also excludes US R/NC-17 movies and TV-MA shows.
 - The required TMDB attribution is shown in the footer, which serves as the Credits section: the TMDB logo plus the sentence "This product uses the TMDB API but is not endorsed or certified by TMDB."
 
 ### 5.6 Error handling

@@ -21,10 +21,10 @@
     filters: {
       time: null,
       min_rating: null,
-      age_18_plus: false,
+      exclude_18_plus: false,
       era: "any",
       language: "any",
-      excluded_genres: [],
+      included_genres: [],
       actor_id: null,
       actor_name: null,
     },
@@ -93,8 +93,8 @@
     eraOptions: document.getElementById("era-options"),
     langLabel: document.getElementById("lang-label"),
     originLangSelect: document.getElementById("origin-lang-select"),
-    excludeLabel: document.getElementById("exclude-label"),
-    excludeGenres: document.getElementById("exclude-genres"),
+    includeLabel: document.getElementById("include-label"),
+    includeGenres: document.getElementById("include-genres"),
     actionsPanel: document.getElementById("actions-panel"),
     findBtn: document.getElementById("find-btn"),
     surpriseBtn: document.getElementById("surprise-btn"),
@@ -343,18 +343,18 @@
     els.moodLimitNote.textContent = atLimit ? t("moodLimitReached") : "";
   }
 
-  function renderExcludeGenres() {
-    clearChildren(els.excludeGenres);
-    for (var i = 0; i < I18N.excludeGenres.length; i += 1) {
-      var genre = I18N.excludeGenres[i];
-      var selected = state.filters.excluded_genres.indexOf(genre.id) !== -1;
+  function renderIncludeGenres() {
+    clearChildren(els.includeGenres);
+    for (var i = 0; i < I18N.includeGenres.length; i += 1) {
+      var genre = I18N.includeGenres[i];
+      var selected = state.filters.included_genres.indexOf(genre.id) !== -1;
       var btn = document.createElement("button");
       btn.type = "button";
       btn.className = "chip" + (selected ? " is-active" : "");
       btn.dataset.genreId = String(genre.id);
       btn.setAttribute("aria-pressed", selected ? "true" : "false");
       btn.textContent = genre[state.lang];
-      els.excludeGenres.appendChild(btn);
+      els.includeGenres.appendChild(btn);
     }
   }
 
@@ -362,10 +362,10 @@
     var count = 0;
     if (state.type !== "tv" && state.filters.actor_id === null && state.filters.time !== null) count += 1;
     if (state.filters.min_rating !== null) count += 1;
-    if (state.filters.age_18_plus) count += 1;
+    if (state.filters.exclude_18_plus) count += 1;
     if (state.filters.era !== "any") count += 1;
     if (state.filters.language !== "any") count += 1;
-    if (state.filters.excluded_genres.length > 0) count += 1;
+    if (state.filters.included_genres.length > 0) count += 1;
     if (state.filters.actor_id !== null) count += 1;
 
     if (count > 0) {
@@ -479,8 +479,8 @@
     els.age18Label.textContent = t("age18Label");
     els.age18Toggle.textContent = t("age18Toggle");
     els.age18Note.textContent = t("age18Note");
-    els.age18Toggle.classList.toggle("is-active", state.filters.age_18_plus);
-    els.age18Toggle.setAttribute("aria-pressed", state.filters.age_18_plus ? "true" : "false");
+    els.age18Toggle.classList.toggle("is-active", state.filters.exclude_18_plus);
+    els.age18Toggle.setAttribute("aria-pressed", state.filters.exclude_18_plus ? "true" : "false");
     els.ratingOptions.querySelector('[data-rating=""]').textContent = t("ratingAny");
 
     els.eraLabel.textContent = t("eraLabel");
@@ -507,7 +507,7 @@
       opts[m].textContent = t(originMap[opts[m].value]);
     }
 
-    els.excludeLabel.textContent = t("excludeLabel");
+    els.includeLabel.textContent = t("includeLabel");
     els.findBtn.textContent = t("findBtn");
     els.surpriseBtn.textContent = t("surpriseBtn");
     els.differentBtn.textContent = t("differentBtn");
@@ -518,7 +518,7 @@
     els.privacyLine.textContent = t("privacyLine");
 
     renderMoodChips();
-    renderExcludeGenres();
+    renderIncludeGenres();
     renderChosenChip();
     renderSavedList();
     refreshSaveButtons();
@@ -676,8 +676,8 @@
     var filters = {
       era: state.filters.era,
       language: state.filters.language,
-      excluded_genres: state.filters.excluded_genres.slice(),
-      age_18_plus: state.filters.age_18_plus,
+      included_genres: state.filters.included_genres.slice(),
+      exclude_18_plus: state.filters.exclude_18_plus,
     };
     if (state.filters.min_rating !== null) {
       filters.min_rating = state.filters.min_rating;
@@ -1223,10 +1223,10 @@
     });
 
     els.age18Toggle.addEventListener("click", function () {
-      state.filters.age_18_plus = !state.filters.age_18_plus;
+      state.filters.exclude_18_plus = !state.filters.exclude_18_plus;
       resetSeen();
-      els.age18Toggle.classList.toggle("is-active", state.filters.age_18_plus);
-      els.age18Toggle.setAttribute("aria-pressed", state.filters.age_18_plus ? "true" : "false");
+      els.age18Toggle.classList.toggle("is-active", state.filters.exclude_18_plus);
+      els.age18Toggle.setAttribute("aria-pressed", state.filters.exclude_18_plus ? "true" : "false");
       updateFilterBadge();
     });
 
@@ -1245,18 +1245,18 @@
       updateFilterBadge();
     });
 
-    els.excludeGenres.addEventListener("click", function (event) {
+    els.includeGenres.addEventListener("click", function (event) {
       var btn = event.target.closest("[data-genre-id]");
       if (!btn) return;
       var genreId = parseInt(btn.dataset.genreId, 10);
-      var idx = state.filters.excluded_genres.indexOf(genreId);
+      var idx = state.filters.included_genres.indexOf(genreId);
       if (idx !== -1) {
-        state.filters.excluded_genres.splice(idx, 1);
+        state.filters.included_genres.splice(idx, 1);
       } else {
-        state.filters.excluded_genres.push(genreId);
+        state.filters.included_genres.push(genreId);
       }
       resetSeen();
-      renderExcludeGenres();
+      renderIncludeGenres();
       updateFilterBadge();
     });
 

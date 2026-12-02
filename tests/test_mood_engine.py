@@ -346,52 +346,18 @@ def test_no_pagination_when_page_one_is_enough() -> None:
     assert provider.pages == [1]
 
 
-def test_ladder_drops_language_and_era_before_the_rating_floor() -> None:
-    def discover(media_type: str, params: dict[str, Any], page: int) -> list[Any]:
-        if "with_original_language" in params or any(
-            key.startswith("primary_release_date") for key in params
-        ):
-            return []
-        return [make_item(index) for index in range(1, 7)]
+def test_fallback_keeps_language_era_and_rating_filters_and_returns_partial_pool() -> None:
+    provider = FakeProvider(lambda media_type, params, page: [make_item(1)])
+    filters = {"language": "ko", "era": "old", "min_rating": 8}
 
-    provider = FakeProvider(discover)
+    cards = cards_for(provider, body(filters=filters))
 
-    cards = cards_for(
-        provider,
-        body(filters={"language": "ko", "era": "old", "min_rating": 8}),
-    )
-
-    assert len(cards) == 5
-    relaxing_call = provider.discover_calls[-1]
-    assert "with_original_language" not in relaxing_call.params
-    assert not any(
-        key.startswith("primary_release_date") for key in relaxing_call.params
-    )
-    # The rating floor survives this step; it is dropped only afterwards.
-    assert relaxing_call.params["vote_average.gte"] == 8
-
-
-def test_ladder_drops_the_rating_floor_last() -> None:
-    item = make_item(1)
-
-    def discover(media_type: str, params: dict[str, Any], page: int) -> list[Any]:
-        if "vote_average.gte" in params or "vote_count.gte" in params:
-            return []
-        return [item]
-
-    provider = FakeProvider(discover)
-
-    cards = cards_for(
-        provider,
-        body(filters={"language": "ko", "era": "old", "min_rating": 8}),
-    )
-
-    assert [card.id for card in cards] == [1]
-    last = provider.discover_calls[-1]
-    assert "vote_average.gte" not in last.params
-    assert "vote_count.gte" not in last.params
-    assert "with_original_language" not in last.params
-    assert "without_genres" not in last.params
+    assert len(cards) == 1
+    for call in provider.discover_calls:
+        assert call.params["with_original_language"] == "ko"
+        assert call.params["primary_release_date.lte"] == "1999-12-31"
+        assert call.params["vote_average.gte"] == 8
+        assert call.params["vote_count.gte"] == 200
 
 
 def test_ladder_keeps_the_excluded_genres() -> None:

@@ -27,4 +27,4 @@
 - The footer referenced a missing local SVG. It now loads TMDB's official powered-by PNG when reachable and shows a TMDB text fallback if that remote image fails. Browser verification was interrupted before checking this fallback.
 - Final review updated README and PRD for the actor/18+ filters and Baloo Bhaijaan 2. `compileall`, `node --check`, and `git diff --check` passed; focused pytest passed 98 tests.
 - Full `pytest -x -v --durations=5` collected 352 tests and stalled at `tests/test_api.py::test_recommend_returns_five_cards_with_the_documented_fields`; stopped at 120 seconds.
-- The generic UI error appears for failed API responses or network exceptions. No local server process/listener was present on ports 8000 or 8765 during this check.
+- Local search error cause: stale app process on port 8000 rejected `age_18_plus`; replaced it with current code and verified `/similar` returned 200 with 5 cards. Latest recommender change keeps all selected filters active through fallback; focused pytest is 98 passed, while async engine tests remain blocked by the documented Windows asyncio startup hang.

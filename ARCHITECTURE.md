@@ -55,7 +55,7 @@ flowchart TD
     M6 -->|"no"| M7["Fetch page 2-3 for the top mood<br/>and drop session-seen IDs"]
     M7 --> M8{"still short?"}
     M8 -->|"no"| M9
-    M8 -->|"yes"| M10["Fallback ladder:<br/>union of all mood genres,<br/>then drop language and era,<br/>then drop the rating floor"]
+    M8 -->|"yes"| M10["Fallback:<br/>broaden mood genres,<br/>preserve every selected filter"]
     M10 --> M9
 ```
 
@@ -79,7 +79,7 @@ flowchart TD
     V4 --> V5["Rank: tier 1 first,<br/>then shared genre count,<br/>then shared keyword count, then rating"]
     V5 --> V6{"5 unseen cards?"}
     V6 -->|"yes"| V9{"surprise flag set?"}
-    V6 -->|"no"| V7["Relax: genre-only discover,<br/>then drop language and era"]
+        V6 -->|"no"| V7["Broaden discover genres,<br/>preserve every selected filter"]
     V7 --> V9
     V9 -->|"yes"| V10["Return 1 random card<br/>from the same ranked pool"]
     V9 -->|"no"| V8["Return 5 cards<br/>Because you liked X: shared genres"]

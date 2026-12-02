@@ -43,6 +43,7 @@ The app is for real daily use by me and my friends, so it must be fast, phone-fr
 - Moods (initial list): Happy, Sad, Stressed, Bored, Romantic, Adventurous, Curious, Want to laugh, Want a thrill.
 - The user picks **one mood or up to three**. Selecting a fourth is blocked in the UI and rejected by the API.
 - **Combination rule:** titles are ranked by how many of the selected moods they match. Titles matching all selected moods come first, then titles matching all but one, and so on. If fewer than 5 match everything, fill the remainder from the next best group.
+- Selected filters remain active during fallback. If fewer than 5 titles satisfy them, return the available matches rather than silently weakening language, release-era, or minimum-rating filters.
 - Moods are defined in `moods.json` (mood -> TMDB genre IDs per media type, keyword IDs, `sort_by_movie` / `sort_by_tv`, ranking weight, and the bilingual why-line templates). Editing that file must be enough to change a mood. No code change needed.
 - **No LLM is used.** The "why this matches" line is generated from the mapping (for example "Because you want to laugh: comedy, light-hearted").
 

@@ -10,8 +10,8 @@ The flow, from ``ARCHITECTURE.md`` section 2:
 4. rank by number of moods matched, then the sum of their weights, then rating;
 5. drop anything in ``seen`` and interleave ``Both`` so at least two of each
    type appear;
-6. if that is not enough, fetch pages 2-3, then walk the fallback ladder:
-   union of mood genres, then drop language and era, then drop the rating floor.
+6. if that is not enough, fetch pages 2-3, then broaden to the union of mood
+   genres while keeping every selected filter active.
 
 Nothing here talks to TMDB directly: the provider is injected, which is also
 what lets the tests replace it with a fake.
@@ -68,18 +68,14 @@ MediaTypeList = tuple[MediaTypeName, ...]
 SIMILAR_WHY_AR = "لأنك حبيت {title}"
 SIMILAR_WHY_EN = "Because you liked {title}"
 
-# The fallback ladder, applied in order. Each step keeps the union of the mood
-# genres and the excluded genres, and relaxes one more thing.
+# The fallback broadens mood genres but never silently changes user filters.
 LADDER_STEPS: tuple[dict[str, bool], ...] = (
     {"use_language": True, "use_era": True, "use_rating": True},
-    {"use_language": False, "use_era": False, "use_rating": True},
-    {"use_language": False, "use_era": False, "use_rating": False},
 )
 
 WHY_GENRES_MAX = 2
 
-# Ladder steps for same-vibe fallback: keep the filters, then drop language
-# and era, then drop the rating floor. Excluded genres are never dropped.
+# Same-vibe fallback also broadens genres only; selected filters stay active.
 SIMILAR_LADDER_STEPS: tuple[dict[str, bool], ...] = LADDER_STEPS
 
 
@@ -857,8 +853,7 @@ async def similar_candidates(
             for item in items:
                 keep(item, tier=2, keyword_hit=keyword_hit)
 
-    # Relax: genre-only discover, first dropping language and era, then the
-    # rating floor, always keeping the excluded genres.
+# Broaden to genre-only discover queries while keeping every selected filter.
     if len(pool) < target:
         genres_by_type = {
             media_type: translate_genres(

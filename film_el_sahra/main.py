@@ -350,12 +350,13 @@ async def search(
     """Autocomplete suggestions for same-vibe mode, at most 8."""
 
     items = await provider.search(query.q, language=query.lang)
+    items = await provider.with_original_presentation(items)
     return SuggestionsResponse(
         suggestions=[
             Suggestion(
                 id=item.tmdb_id,
                 media_type=MediaType(item.media_type),
-                title=item.title or item.original_title,
+                title=item.original_title or item.title,
                 year=item.year,
                 poster_url=item.poster_url,
             )

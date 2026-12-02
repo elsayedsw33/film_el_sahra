@@ -586,23 +586,26 @@ async def _card_payload(
     if not ranked:
         return []
 
-    items, maps = await asyncio.gather(
+    items, presented, maps = await asyncio.gather(
         provider.with_english_text([entry.item for entry in ranked], language),
+        provider.with_original_presentation([entry.item for entry in ranked]),
         _safe_genre_maps(provider, language),
     )
     by_key = {item.key: item for item in items}
+    presentation_by_key = {item.key: item for item in presented}
 
     cards: list[Card] = []
     for entry in ranked:
         item = by_key.get(entry.item.key, entry.item)
+        presentation = presentation_by_key.get(entry.item.key, item)
         cards.append(
             Card(
                 id=item.tmdb_id,
                 media_type=MediaType(item.media_type),
-                title=item.title or item.original_title,
+                title=presentation.title or item.original_title or item.title,
                 year=item.year,
                 rating=round(item.rating, 1),
-                poster_url=item.poster_url,
+                poster_url=presentation.poster_url,
                 overview=item.overview,
                 genres=_genre_names(item, maps),
                 why=why_for(entry, item, maps),

@@ -52,7 +52,7 @@ The app is for real daily use by me and my friends, so it must be fast, phone-fr
 The user can type the name of a movie or TV show they liked and get 5 titles with the same vibe.
 
 - A mode toggle switches between **By mood** and **Same vibe as...**. The two modes are separate: a typed title and moods are not combined in one search.
-- The search box shows **autocomplete suggestions** (up to 8, each with poster, title, year, and Movie/TV badge) after at least 2 characters, with a short typing delay (about 300 ms) to avoid extra requests.
+- The search box shows **autocomplete suggestions** (up to 8, each with an original-language title and poster, year, and Movie/TV badge) after at least 2 characters, with a short typing delay (about 300 ms) to avoid extra requests.
 - Typing works in **Arabic or English**.
 - The user must **pick a suggestion** (not just press Enter), so the app knows the exact title.
 - **How similar titles are found:** start with TMDB's recommendations for the chosen title, then fill or re-rank using shared genres and keywords from the chosen title's details. The chosen title itself is never returned.
@@ -68,8 +68,8 @@ The user can type the name of a movie or TV show they liked and get 5 titles wit
 
 Each of the 5 cards shows:
 
-- Poster (with a placeholder if missing)
-- Title, year, rating, and type badge (Movie / TV)
+- Poster (prefer a poster in the title's original language, then language-neutral artwork; with a placeholder if missing)
+- Original-language title regardless of the interface language, plus year, rating, and type badge (Movie / TV)
 - Short overview (Arabic if available, otherwise English fallback)
 - Genres
 - One-line "why this matches" (your mood, or the title you liked in same-vibe mode)

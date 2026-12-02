@@ -436,6 +436,38 @@ class TMDBProvider:
 
         return [replacements.get(item.key, item) for item in items]
 
+    async def with_original_presentation(
+        self,
+        items: Sequence[MediaItem],
+        *,
+        limit: int = SEARCH_SUGGESTIONS_MAX,
+    ) -> list[MediaItem]:
+        """Use each title's original-language name and prefer its poster.
+
+        The images endpoint is queried with the title's own original language,
+        independent of the interface language. Failures preserve the TMDB
+        poster already present on the item.
+        """
+
+        if not items:
+            return []
+        selected = list(items[:limit])
+        outcomes = await asyncio.gather(
+            *(self._original_poster(item) for item in selected),
+            return_exceptions=True,
+        )
+        replacements: dict[str, MediaItem] = {}
+        for item, outcome in zip(selected, outcomes):
+            poster_path = (
+                outcome if isinstance(outcome, str) else item.poster_path
+            )
+            replacements[item.key] = replace(
+                item,
+                title=item.original_title or item.title,
+                poster_path=poster_path,
+            )
+        return [replacements.get(item.key, item) for item in items]
+
     # -- transport -------------------------------------------------------
 
     async def _get(
@@ -553,6 +585,43 @@ class TMDBProvider:
         payload = await self._get(f"/{media_type}/{tmdb_id}", {}, "en")
         title = _as_str(payload.get("title") or payload.get("name"))
         return title, _as_str(payload.get("overview"))
+
+    async def _original_poster(self, item: MediaItem) -> str | None:
+        """Choose a poster tagged in the original language, then language-free."""
+
+        language = item.original_language
+        if not language or not re.fullmatch(r"[a-z]{2}", language):
+            return item.poster_path
+        payload = await self._get(
+            f"/{item.media_type}/{item.tmdb_id}/images",
+            {"include_image_language": f"{language},null"},
+            language,
+        )
+        posters = payload.get("posters")
+        if not isinstance(posters, list):
+            return item.poster_path
+        valid = [poster for poster in posters if isinstance(poster, Mapping)]
+        preferred = next(
+            (
+                path
+                for poster in valid
+                if poster.get("iso_639_1") == language
+                and (path := _poster_path(poster.get("file_path")))
+            ),
+            None,
+        )
+        if preferred:
+            return preferred
+        neutral = next(
+            (
+                path
+                for poster in valid
+                if poster.get("iso_639_1") is None
+                and (path := _poster_path(poster.get("file_path")))
+            ),
+            None,
+        )
+        return neutral or item.poster_path
 
 
 # -- payload helpers -----------------------------------------------------

@@ -164,6 +164,7 @@ class FakeProvider:
         self.discover_calls: list[DiscoverCall] = []
         self.genre_calls: list[str] = []
         self.fallback_calls: list[list[str]] = []
+        self.original_presentation_calls: list[list[str]] = []
         self.search_calls: list[tuple[str, str]] = []
         self.details_calls: list[DetailsCall] = []
         self._discover = discover
@@ -208,6 +209,17 @@ class FakeProvider:
         if self._fallback is None:
             return list(items)
         return self._fallback(list(items))
+
+    async def with_original_presentation(
+        self, items: Sequence[MediaItem], *, limit: int = 8
+    ) -> list[MediaItem]:
+        from dataclasses import replace
+
+        self.original_presentation_calls.append([item.key for item in items])
+        return [
+            replace(item, title=item.original_title or item.title)
+            for item in items
+        ]
 
     async def search(
         self, query: str, language: str = "ar", limit: int = 8

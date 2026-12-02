@@ -151,6 +151,13 @@ def filter_params(
             str(genre_id) for genre_id in filters.excluded_genres
         )
 
+    if filters.age_18_plus:
+        params["certification_country"] = "US"
+        params["certification.gte"] = "R" if media_type == "movie" else "TV-MA"
+
+    if filters.actor_id is not None:
+        params["with_cast"] = str(filters.actor_id)
+
     if use_rating:
         # The vote-count floor keeps "8+" from returning one-vote titles, and
         # it is dropped only in the last resort of the ladder.
@@ -299,16 +306,25 @@ def _candidate(item: MediaItem, selected: Sequence[Mood]) -> Candidate:
 
 
 def _rank_key(candidate: Candidate) -> tuple[int, float, float, int, int]:
-    """Most moods matched, then weight, then rating, then a stable tie-break."""
+    """Prefer mood fit, then vote-confidence-adjusted rating and popularity."""
 
     item = candidate.item
     return (
         -len(candidate.matched_moods),
         -candidate.score,
-        -item.rating,
-        -item.vote_count,
+        -_quality_rating(item),
+        -item.popularity,
         item.tmdb_id,
     )
+
+
+def _quality_rating(item: MediaItem) -> float:
+    """Shrink small-sample ratings toward a neutral TMDB score of 6.5."""
+
+    prior_votes = 1000
+    return (
+        item.vote_count * item.rating + prior_votes * 6.5
+    ) / (item.vote_count + prior_votes)
 
 
 def rank(
@@ -361,6 +377,15 @@ async def mood_candidates(
     types = requested_types(request.type)
     filters = request.filters
     seen = frozenset(request.seen)
+
+    if filters.actor_id is not None and not filters.age_18_plus:
+        credits = await provider.person_credits(filters.actor_id, language)
+        eligible = [
+            item
+            for item in credits
+            if item.media_type in types and _matches_filters(item, filters)
+        ]
+        return rank(eligible, selected, seen)
 
     mood_queries = [
         PlannedQuery(
@@ -725,16 +750,16 @@ def _similar_queries(
     return queries
 
 
-def _similar_rank_key(candidate: SimilarCandidate) -> tuple[int, int, int, float, int, int]:
-    """Tier first, then shared genres, a keyword hit, rating, and a tie-break."""
+def _similar_rank_key(candidate: SimilarCandidate) -> tuple[int, int, int, float, float, int]:
+    """Tier and similarity first, then vote-confidence rating and popularity."""
 
     item = candidate.item
     return (
         candidate.tier,
         -candidate.shared_genres,
         0 if candidate.keyword_hit else 1,
-        -item.rating,
-        -item.vote_count,
+        -_quality_rating(item),
+        -item.popularity,
         item.tmdb_id,
     )
 
@@ -784,10 +809,18 @@ async def similar_candidates(
     types = requested_types(request.type)
     source_genres = source.genre_ids or source.item.genre_ids
     seen = frozenset(request.seen) | {source.item.key}
+    actor_keys: set[str] | None = None
+    if request.filters.actor_id is not None and not request.filters.age_18_plus:
+        actor_credits = await provider.person_credits(request.filters.actor_id, language)
+        actor_keys = {item.key for item in actor_credits}
     pool: dict[str, SimilarCandidate] = {}
 
     def keep(item: MediaItem, *, tier: int, keyword_hit: bool = False) -> None:
-        if item.key in seen or item.media_type not in types:
+        if (
+            item.key in seen
+            or item.media_type not in types
+            or (actor_keys is not None and item.key not in actor_keys)
+        ):
             return
         _merge_into(
             pool,
@@ -797,10 +830,11 @@ async def similar_candidates(
             source_genres=source_genres,
         )
 
-    # Tier 1: TMDB recommendations, filtered locally.
-    for item in source.recommendations:
-        if _matches_filters(item, request.filters):
-            keep(item, tier=1)
+    # Recommendations lack certification data, so skip them for the 18+ filter.
+    if not request.filters.age_18_plus:
+        for item in source.recommendations:
+            if _matches_filters(item, request.filters):
+                keep(item, tier=1)
 
     # Tier 2: discover on the source genres and keywords. For "both" it runs
     # even when tier 1 is already full, because recommendations for a movie

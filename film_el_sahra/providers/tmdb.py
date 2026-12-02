@@ -124,6 +124,14 @@ class SourceTitle:
     recommendations: tuple[MediaItem, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class PersonSuggestion:
+    tmdb_id: int
+    name: str
+    known_for: str
+    profile_url: str | None
+
+
 def build_client(
     token: str,
     *,
@@ -248,6 +256,84 @@ class TMDBProvider:
             items.append(item)
             if len(items) >= limit:
                 break
+        return items
+
+    async def search_people(
+        self,
+        query: str,
+        language: str = DEFAULT_LANGUAGE,
+        limit: int = SEARCH_SUGGESTIONS_MAX,
+    ) -> list[PersonSuggestion]:
+        """Search TMDB people and return acting department suggestions only."""
+
+        cleaned = query.strip()
+        if len(cleaned) < 2:
+            raise ValueError("The actor search query must be at least 2 characters.")
+        payload = await self._get(
+            "/search/person",
+            {"query": cleaned, "include_adult": "false"},
+            language,
+        )
+        results = payload.get("results")
+        if not isinstance(results, list):
+            logger.warning("TMDB people search payload had no results list")
+            raise ProviderError("TMDB returned an unexpected payload.")
+
+        people: list[PersonSuggestion] = []
+        for raw in results:
+            if not isinstance(raw, Mapping):
+                continue
+            if raw.get("known_for_department") != "Acting":
+                continue
+            person_id = _as_int(raw.get("id"))
+            name = _as_str(raw.get("name"))
+            if person_id <= 0 or not name:
+                continue
+            profile_path = _poster_path(raw.get("profile_path"))
+            people.append(
+                PersonSuggestion(
+                    tmdb_id=person_id,
+                    name=name,
+                    known_for="Acting",
+                    profile_url=(
+                        f"{TMDB_POSTER_BASE_URL}{profile_path}"
+                        if profile_path
+                        else None
+                    ),
+                )
+            )
+            if len(people) >= limit:
+                break
+        return people
+
+    async def person_credits(
+        self,
+        person_id: int,
+        language: str = DEFAULT_LANGUAGE,
+    ) -> list[MediaItem]:
+        """Return safe movie and TV cast credits for one selected person."""
+
+        if person_id <= 0:
+            raise ValueError("person_id must be a positive integer.")
+        payload = await self._get(
+            f"/person/{person_id}/combined_credits",
+            {"include_adult": "false"},
+            language,
+        )
+        results = payload.get("cast")
+        if not isinstance(results, list):
+            logger.warning("TMDB person credits payload had no cast list")
+            raise ProviderError("TMDB returned an unexpected payload.")
+        items: list[MediaItem] = []
+        for raw in results:
+            if not isinstance(raw, Mapping):
+                continue
+            media_type = raw.get("media_type")
+            if media_type not in ("movie", "tv"):
+                continue
+            item = _to_item(raw, media_type)
+            if item is not None:
+                items.append(item)
         return items
 
     async def details(

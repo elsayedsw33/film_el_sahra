@@ -1,6 +1,6 @@
 # ARCHITECTURE.md: Film El-Sahra
 
-**Version:** 1.1 (matches `PRD.md` v1.3)
+**Version:** 1.2 (matches `PRD.md` v1.4)
 **Scope:** how the app is wired, where trust boundaries sit, and what each request costs in TMDB calls.
 
 ---
@@ -14,10 +14,10 @@ flowchart TD
     end
 
     subgraph F["FastAPI app - one process on Render free tier"]
-        RL{"Rate limit dependency<br/>in memory, per client IP<br/>IP from CF-Connecting-IP,<br/>then X-Forwarded-For<br/>GET /search: 60 per min<br/>POST endpoints: 30 per min"}
+        RL{"Rate limit dependency<br/>in memory, per client IP<br/>IP from CF-Connecting-IP,<br/>then X-Forwarded-For<br/>GET search routes: 60 per min<br/>POST endpoints: 30 per min"}
         VA["Validation - schemas.py<br/>Pydantic allow-lists:<br/>type, 1-3 moods, filter enums,<br/>query 2-100 chars, seen list max 300"]
-        RT["Routes - main.py<br/>GET /  GET /health  GET /search<br/>POST /recommend  POST /surprise<br/>POST /similar with optional surprise flag"]
-        SV["Recommender service<br/>services/recommender.py<br/>merge, mood scoring, no-repeat,<br/>why-this-matches, fallback ladder"]
+        RT["Routes - main.py<br/>GET /  GET /health  GET /search  GET /search/actors<br/>POST /recommend  POST /surprise<br/>POST /similar with optional surprise flag"]
+        SV["Recommender service<br/>services/recommender.py<br/>merge, mood scoring, actor-credit filter,<br/>no-repeat, why-this-matches, fallback ladder"]
         PR["TMDB provider - providers/tmdb.py<br/>only module that holds the key<br/>Bearer auth, include_adult=false,<br/>timeout and error mapping"]
         CA["Cache - cache.py<br/>in-process dict, TTL 1 hour<br/>max 500 entries, oldest evicted<br/>key = path + query params + language"]
     end

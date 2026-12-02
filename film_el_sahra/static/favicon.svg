@@ -1,4 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#0d0f14"/>
-  <text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-size="40">🎬</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
+  <defs>
+    <linearGradient id="ticket" x1="15" y1="12" x2="88" y2="91" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ff6657"/>
+      <stop offset="1" stop-color="#c7192d"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="92" height="92" rx="28" fill="#111113"/>
+  <path d="M24 20h52a7 7 0 0 1 7 7v11a11 11 0 0 0 0 22v13a7 7 0 0 1-7 7H24a7 7 0 0 1-7-7V60a11 11 0 0 0 0-22V27a7 7 0 0 1 7-7Z" fill="url(#ticket)"/>
+  <path d="M32 29v5m0 9v5m0 9v5m0 9v5" stroke="#ffd9c9" stroke-width="3" stroke-linecap="round" opacity=".8"/>
+  <path d="m48 37 21 13-21 13V37Z" fill="#fff8f0"/>
+  <path d="m73 23 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2-4.5-4.4 6.2-.9L73 23Z" fill="#ffe8a8"/>
 </svg>

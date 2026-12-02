@@ -67,6 +67,23 @@ def test_tier_one_recommendations_come_before_better_rated_finds() -> None:
     assert provider.details_calls[0].media_type == "movie"
 
 
+def test_18_plus_skips_unrated_recommendations_and_uses_certified_discover() -> None:
+    source = make_source(
+        genre_ids=(18,),
+        recommendations=[make_item(1, genre_ids=(18,))],
+    )
+    provider = provider_for(
+        source,
+        lambda media_type, params, page: [make_item(2, genre_ids=(18,))],
+    )
+
+    cards = cards_for(provider, body(filters={"age_18_plus": True}))
+
+    assert [card.id for card in cards] == [2]
+    assert all(call.params["certification_country"] == "US" for call in provider.discover_calls)
+    assert all(call.params["certification.gte"] == "R" for call in provider.discover_calls)
+
+
 def test_recommendations_ignored_when_the_result_type_is_the_other_one() -> None:
     source = make_source(
         genre_ids=(18,),

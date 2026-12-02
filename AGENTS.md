@@ -3,7 +3,7 @@
 Read `PRD.md` for the full spec. This file holds only the rules and commands you need on every task.
 
 ## What this is
-A mobile-first, Arabic-first web app. Pick Movie / TV / Both, then either 1 to 3 moods or a title you liked ("same vibe"), plus optional filters, and get 5 recommendations from TMDB. No LLM, no auth, no database.
+A mobile-first, Arabic-first web app. Pick Movie / TV / Both, then either 1 to 3 moods or a title you liked ("same vibe"), plus optional filters including an actor, and get 5 recommendations from TMDB. No LLM, no auth, no database.
 
 ## Stack
 Python 3.14, FastAPI, httpx, single-page HTML/JS served by FastAPI, pytest. Deploy on Render. Monitoring with UptimeRobot on `/health`.
@@ -60,7 +60,7 @@ film-el-sahra/
 ## UI rules
 - Arabic (RTL) is the default. English (LTR) toggle, remembered in localStorage.
 - Phone first: one-handed use, tap targets of at least 44 px.
-- Arabic font: Cairo or Tajawal. Arabic overview falls back to English when missing.
+- Arabic font: Baloo Bhaijaan 2. Arabic overview falls back to English when missing.
 - Footer (the Credits area) shows the TMDB logo plus: "This product uses the TMDB API but is not endorsed or certified by TMDB."
 
 ## Definition of done (per milestone)

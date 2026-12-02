@@ -42,6 +42,7 @@ def test_minimal_mood_request_is_accepted() -> None:
     assert request.type.value == "movie"
     assert request.moods == ["happy"]
     assert request.filters.min_rating is None
+    assert request.filters.age_18_plus is False
     assert request.filters.era.value == "any"
     assert request.filters.language.value == "any"
     assert request.filters.excluded_genres == []
@@ -163,6 +164,21 @@ def test_documented_min_rating_presets_are_accepted(rating: int) -> None:
     assert request.filters.min_rating == rating
 
 
+def test_18_plus_filter_requires_a_boolean() -> None:
+    request = RecommendRequest.model_validate(
+        _body(filters={"age_18_plus": True})
+    )
+
+    assert request.filters.age_18_plus is True
+
+
+@pytest.mark.parametrize("value", ["true", 1, None])
+def test_18_plus_filter_rejects_non_boolean_values(value: Any) -> None:
+    errors = _errors(RecommendRequest, _body(filters={"age_18_plus": value}))
+
+    assert "age_18_plus" in _fields(RecommendRequest, errors)
+
+
 def test_unknown_era_is_rejected() -> None:
     errors = _errors(RecommendRequest, _body(filters={"era": "classic"}))
 
@@ -200,6 +216,15 @@ def test_time_bucket_is_rejected_for_tv() -> None:
     errors = _errors(RecommendRequest, _body(type="tv", filters={"time": "short"}))
 
     assert "only available" in errors[0]["msg"]
+
+
+def test_actor_filter_cannot_be_combined_with_runtime_filter() -> None:
+    errors = _errors(
+        RecommendRequest,
+        _body(filters={"actor_id": 287, "actor_name": "Brad Pitt", "time": "short"}),
+    )
+
+    assert "unavailable when an actor filter is selected" in errors[0]["msg"]
 
 
 def test_unknown_excluded_genre_is_rejected() -> None:

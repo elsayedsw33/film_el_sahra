@@ -1,7 +1,7 @@
 # PRD: فيلم السهره (Film El-Sahra)
 
 **Tagline:** مزاجك إيه الليلة؟ / What's your mood tonight?
-**Version:** 1.3 (MVP)
+**Version:** 1.4 (MVP)
 **Owner:** Elsayed
 **Build window:** 2 days (AI Week, days 6 and 7)
 
@@ -79,11 +79,13 @@ Each of the 5 cards shows:
 |---|---|
 | Time available | Short / Medium / Long (movie runtime only; the control is hidden when the type is TV) |
 | Minimum rating | Presets 6+, 7+, 8+ (a minimum vote count applies: 200 for movies, 100 for TV) |
+| 18+ age rating | Optional; US movie certification R and above, or TV certification TV-MA |
 | Release era | Old (before 2000) / Recent (2000 and later) / Any |
 | Original language | Any / Arabic / English / Korean / Turkish / Hindi / Spanish / French / Japanese |
 | Exclude genres | Multi-select |
+| Actor | Optional actor search; narrows either recommendation mode to titles featuring the selected actor |
 
-Time buckets: up to 100 minutes is Short, 101-140 is Medium, over 140 is Long. TV ignores the time filter because TMDB runtime data for shows is missing or zero too often to filter on.
+Time buckets: up to 100 minutes is Short, 101-140 is Medium, over 140 is Long. TV ignores the time filter because TMDB runtime data for shows is missing or zero too often to filter on. The time filter is unavailable when an actor is selected because TMDB cast credits do not include reliable runtime values.
 
 ### 5.4 Buttons and behavior
 
@@ -114,7 +116,7 @@ Time buckets: up to 100 minutes is Short, 101-140 is Medium, over 140 is Long. T
 
 - **Performance:** results appear in under 2 seconds on a normal mobile connection (cache hit under 500 ms).
 - **Mobile-first:** usable one-handed on a phone screen. Tap targets of at least 44 px.
-- **Bilingual and RTL:** Arabic RTL layout is correct. Use an Arabic-friendly font (Cairo or Tajawal).
+- **Bilingual and RTL:** Arabic RTL layout is correct. Use Baloo Bhaijaan 2 for Arabic UI text; English is available in LTR layout.
 - **Availability:** the `/health` endpoint returns 200 without calling TMDB, monitored with an alert.
 - **Hosting:** Render free tier. UptimeRobot pings also help reduce cold starts.
 - **Privacy:** no accounts and no database. No user data is stored on the server. Saved titles stay in the user's own browser.
@@ -124,7 +126,8 @@ Time buckets: up to 100 minutes is Short, 101-140 is Medium, over 140 is Long. T
 - Allow-list validation for every parameter (type, moods, filters). Reject anything unexpected.
 - Title search text is trimmed and limited to 2-100 characters, and is only ever sent to TMDB as a query parameter. The chosen title must be a numeric TMDB ID plus an allowed type (movie or tv).
 - Session-seen items are `movie:<id>` or `tv:<id>` strings, at most 300, matching `^(movie|tv):[1-9][0-9]{0,9}$`. TMDB movie and TV IDs are separate sequences that can collide, so bare numbers are not accepted.
-- Rate limiting per client IP: `/search` 60 requests per minute, `POST` endpoints 30 per minute. Behind Render's proxy the IP comes from `CF-Connecting-IP`, then `X-Forwarded-For`, then the socket peer, and a header value is used only after it parses as a valid IP.
+- Rate limiting per client IP: `/search` and `/search/actors` 60 requests per minute, `POST` endpoints 30 per minute. Behind Render's proxy the IP comes from `CF-Connecting-IP`, then `X-Forwarded-For`, then the socket peer, and a header value is used only after it parses as a valid IP.
+- The optional actor filter accepts only a selected TMDB person ID and matching display name; actor suggestions are validated and returned by `/search/actors`.
 - TMDB key never exposed in the browser, logs, repo, or git history. It is sent as a Bearer header, never in a URL. `.env` is in `.gitignore`, with an `.env.example` provided.
 - Treat all TMDB text (titles, overviews) as untrusted. Render safely to prevent XSS.
 - Safe error messages, with no internal details leaked.
@@ -151,10 +154,11 @@ Technical names use an ASCII slug: repo `film-el-sahra`, Render service `film-el
 | POST | `/recommend` | Body: type, moods (1-3), filters, `seen` list. Returns 5 cards |
 | POST | `/surprise` | Mood mode only. Same inputs as `/recommend`, returns 1 random card |
 | GET | `/search` | Query `q` (2-100 chars). Returns up to 8 title suggestions (id, title, year, type, poster) for autocomplete |
+| GET | `/search/actors` | Query `q` (2-100 chars). Returns up to 8 acting-person suggestions (id, name, profile) for the actor filter |
 | POST | `/similar` | Body: chosen title ID and type, result type, filters, `seen` list, optional `surprise: true`. Returns 5 cards, or 1 when `surprise` is set |
 | GET | `/` | Serves the web app |
 
-Every card endpoint returns `{"cards": [...]}`. `seen` holds at most 300 entries, each `movie:<id>` or `tv:<id>`.
+Every card endpoint returns `{"cards": [...]}`. `seen` holds at most 300 entries, each `movie:<id>` or `tv:<id>`. The optional actor filter is `filters.actor_id` plus `filters.actor_name` and applies to both recommendation modes.
 
 ## 10. Milestones
 

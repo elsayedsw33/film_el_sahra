@@ -18,4 +18,13 @@
 - `.opencode/agant/orchestrator.md` remains a tracked non-app file; it was reviewed and left unchanged.
 - Exact next step: review the Part C diff, then investigate the Windows asyncio/TestClient startup stall and rerun `\.venv\Scripts\python.exe -m pytest -x -v --durations=5` before marking Part B runtime-verified.
 - Local development docs: add `ENABLE_DOCS=true` to `.env`; leave it unset in production.
-- Part C changes are uncommitted for review. No production deployment or monitoring setup is verified.
+- Part C README/repo hygiene changes are committed as `d29838b`. No production deployment or monitoring setup is verified.
+- UI redesign update: dark poster-wall background uses twelve TMDB posters; the Barbie slot is now The Matrix. Red palette, custom SVG ticket/play logo, and Baloo Bhaijaan 2 remain. Mode selector is centered; Surprise uses red styling.
+- Saved-list open now renders current data and scrolls to its panel; close returns focus to the header. Browser verification is pending.
+- Language switching refreshes active recommendations and open suggestions using the selected UI language. User selected Poster Gallery as the permanent default; other previews were removed. TMDB text uses automatic direction; suggestion titles align to their text direction and sit at the top of each result row. The suggestion list stacks above filters and scrolls into view on focus. The 18+ filter uses US R-and-up movie certifications and TV-MA; adult catalog remains excluded (`include_adult=false`).
+- Actor selection is an optional filter inside the filter drawer and narrows both mood and same-vibe results by TMDB cast credits. Runtime filter is unavailable while actor is selected. No standalone actor mode remains.
+- Mood ranking uses vote-confidence-adjusted ratings and popularity after mood-fit order. Schema tests plus synchronous 18+ and actor filter checks passed (98). Async service tests stall before the test body while Python creates its Windows asyncio socketpair. The stack points to blocking loopback `accept()` in `socket._fallback_socketpair`; no TMDB call is involved.
+- The footer referenced a missing local SVG. It now loads TMDB's official powered-by PNG when reachable and shows a TMDB text fallback if that remote image fails. Browser verification was interrupted before checking this fallback.
+- Final review updated README and PRD for the actor/18+ filters and Baloo Bhaijaan 2. `compileall`, `node --check`, and `git diff --check` passed; focused pytest passed 98 tests.
+- Full `pytest -x -v --durations=5` collected 352 tests and stalled at `tests/test_api.py::test_recommend_returns_five_cards_with_the_documented_fields`; stopped at 120 seconds.
+- The generic UI error appears for failed API responses or network exceptions. No local server process/listener was present on ports 8000 or 8765 during this check.

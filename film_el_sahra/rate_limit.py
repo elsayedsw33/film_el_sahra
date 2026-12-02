@@ -1,7 +1,7 @@
 """In-memory sliding-window rate limiter and proxy-safe client IP helper.
 
 Rules from ``ARCHITECTURE.md`` section 7 and ``PRD.md`` section 7:
-- ``GET /search``: 60 requests per minute per client IP.
+- ``GET /search`` and ``GET /search/actors``: 60 requests per minute per client IP.
 - ``POST`` endpoints (``/recommend``, ``/surprise``, ``/similar``): 30 requests
   per minute combined per client IP.
 - ``CF-Connecting-IP`` first, then the first public ``X-Forwarded-For`` entry,
@@ -85,7 +85,7 @@ def client_ip(request: Request) -> str:
 def rate_limit_bucket(method: str, path: str) -> tuple[str, int] | None:
     """Return ``(bucket_name, max_requests_per_window)`` or ``None`` if exempt."""
 
-    if method == "GET" and path == "/search":
+    if method == "GET" and path in {"/search", "/search/actors"}:
         return ("search", RATE_LIMIT_SEARCH_PER_MIN)
     if method == "POST" and path in {"/recommend", "/surprise", "/similar"}:
         return ("post", RATE_LIMIT_POST_PER_MIN)

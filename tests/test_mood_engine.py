@@ -224,6 +224,43 @@ def test_every_filter_becomes_a_tmdb_parameter() -> None:
     assert params["with_runtime.lte"] == 140
 
 
+def test_18_plus_discover_parameters_use_mature_us_ratings() -> None:
+    filters = body(filters={"age_18_plus": True}).filters
+
+    movie_params = recommender.filter_params(filters, "movie")
+    tv_params = recommender.filter_params(filters, "tv")
+
+    assert movie_params["certification_country"] == "US"
+    assert movie_params["certification.gte"] == "R"
+    assert tv_params["certification_country"] == "US"
+    assert tv_params["certification.gte"] == "TV-MA"
+
+
+def test_actor_filter_becomes_tmdb_cast_parameter() -> None:
+    filters = body(filters={"actor_id": 287, "actor_name": "Brad Pitt"}).filters
+
+    assert recommender.filter_params(filters, "movie")["with_cast"] == "287"
+
+
+def test_18_plus_filter_uses_mature_certification_for_each_media_type() -> None:
+    provider = FakeProvider(lambda media_type, params, page: [make_item(1, media_type=media_type)])
+
+    run(
+        recommender.mood_candidates(
+            provider,
+            catalog(),
+            body(type="both", filters={"age_18_plus": True}),
+        )
+    )
+
+    movie_call = next(call for call in provider.discover_calls if call.media_type == "movie")
+    tv_call = next(call for call in provider.discover_calls if call.media_type == "tv")
+    assert movie_call.params["certification_country"] == "US"
+    assert movie_call.params["certification.gte"] == "R"
+    assert tv_call.params["certification_country"] == "US"
+    assert tv_call.params["certification.gte"] == "TV-MA"
+
+
 def test_tv_uses_first_air_date_and_never_runtime() -> None:
     provider = FakeProvider(lambda media_type, params, page: [make_item(1, media_type="tv")])
 

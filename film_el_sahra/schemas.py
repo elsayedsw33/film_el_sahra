@@ -84,12 +84,15 @@ class Filters(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     min_rating: Literal[6, 7, 8] | None = None
+    age_18_plus: Annotated[bool, Field(strict=True)] = False
     era: Era = Era.ANY
     language: LanguageCode = LanguageCode.ANY
     excluded_genres: list[GenreId] = Field(
         default_factory=list, max_length=EXCLUDED_GENRES_MAX
     )
     time: TimeBucket | None = None
+    actor_id: Annotated[int, Field(strict=True, gt=0, le=9_999_999_999)] | None = None
+    actor_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)] | None = None
 
     @field_validator("excluded_genres")
     @classmethod
@@ -103,6 +106,14 @@ class Filters(BaseModel):
         if len(set(value)) != len(value):
             raise ValueError("excluded_genres must not repeat a genre.")
         return value
+
+    @model_validator(mode="after")
+    def _actor_id_and_name_are_paired(self) -> Filters:
+        if (self.actor_id is None) != (self.actor_name is None):
+            raise ValueError("actor_id and actor_name must be provided together.")
+        if self.actor_id is not None and self.time is not None:
+            raise ValueError("filters.time is unavailable when an actor filter is selected.")
+        return self
 
 
 class RecommendRequest(BaseModel):
@@ -206,3 +217,13 @@ class SuggestionsResponse(BaseModel):
     """``GET /search`` returns ``{"suggestions": [...]}``, at most 8."""
 
     suggestions: list[Suggestion]
+
+
+class ActorSuggestion(BaseModel):
+    id: int
+    name: str
+    profile_url: str | None = None
+
+
+class ActorSuggestionsResponse(BaseModel):
+    actors: list[ActorSuggestion]

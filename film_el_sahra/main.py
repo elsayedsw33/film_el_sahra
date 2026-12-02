@@ -40,6 +40,8 @@ from film_el_sahra.rate_limit import (
     rate_limit_bucket,
 )
 from film_el_sahra.schemas import (
+    ActorSuggestion,
+    ActorSuggestionsResponse,
     CardsResponse,
     MediaType,
     RecommendRequest,
@@ -133,9 +135,9 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 CSP_POLICY = (
     "default-src 'self'; "
     "script-src 'self'; "
-    "style-src 'self'; "
-    "font-src 'self'; "
-    "img-src 'self' https://image.tmdb.org data:; "
+    "style-src 'self' https://fonts.googleapis.com; "
+    "font-src 'self' https://fonts.gstatic.com; "
+    "img-src 'self' https://image.tmdb.org https://www.themoviedb.org data:; "
     "connect-src 'self'; "
     "object-src 'none'; "
     "base-uri 'self'; "
@@ -358,6 +360,26 @@ async def search(
                 poster_url=item.poster_url,
             )
             for item in items
+        ]
+    )
+
+
+@app.get("/search/actors")
+async def search_actors(
+    query: Annotated[SearchQuery, Depends(search_query)],
+    provider: Annotated[TMDBProvider, Depends(get_provider)],
+) -> ActorSuggestionsResponse:
+    """Autocomplete acting talent for actor-led recommendations."""
+
+    people = await provider.search_people(query.q, language=query.lang)
+    return ActorSuggestionsResponse(
+        actors=[
+            ActorSuggestion(
+                id=person.tmdb_id,
+                name=person.name,
+                profile_url=person.profile_url,
+            )
+            for person in people
         ]
     )
 

@@ -3,23 +3,43 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0d0f14">
-  <meta name="description" id="meta-description" content="اختار مزاجك أو عنوان عجبك وهات ٥ اقتراحات للسهرة في ثواني.">
+  <meta name="theme-color" content="#0d0d0f">
+  <meta name="description" id="meta-description" content="اختار مزاجك أو عنوان أو ممثل عجبك وهات اقتراحات للسهرة.">
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
   <title>فيلم السهره — مزاجك إيه الليلة؟</title>
-  <link rel="stylesheet" href="/static/styles.css">
-  <script defer src="/static/i18n.js"></script>
-  <script defer src="/static/app.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+Bhaijaan+2:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/styles.css?v=11">
+  <script defer src="/static/i18n.js?v=5"></script>
+  <script defer src="/static/app.js?v=11"></script>
 </head>
 <body>
+  <aside class="poster-mural" aria-hidden="true">
+    <img src="https://image.tmdb.org/t/p/w500/udDclJoHjfjb8Ekgsd4FDteOkCU.jpg" alt="" loading="eager">
+    <img src="https://image.tmdb.org/t/p/w500/74xTEgt7R36Fpooo50r9T25onhq.jpg" alt="" loading="eager">
+    <img src="https://image.tmdb.org/t/p/w500/or06FN3Dka5tukK1e9sl16pB3iy.jpg" alt="" loading="eager">
+    <img src="https://image.tmdb.org/t/p/w500/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg" alt="" loading="eager">
+    <img src="https://image.tmdb.org/t/p/w500/62HCnUTziyWcpDaBO2i1DX17ljH.jpg" alt="" loading="eager">
+    <img src="https://image.tmdb.org/t/p/w500/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg" alt="" loading="eager">
+    <img src="https://image.tmdb.org/t/p/w500/1pdfLvkbY9ohJlCjQH2CZjjYVvJ.jpg" alt="" loading="eager">
+    <img src="https://image.tmdb.org/t/p/w500/8Vt6mWEReuy4Of61Lnj5Xj704m8.jpg" alt="" loading="eager">
+    <img src="https://image.tmdb.org/t/p/w500/49WJfeN0moxb9IPfGn8AIqMGskD.jpg" alt="" loading="eager">
+    <img src="https://image.tmdb.org/t/p/w500/9PFonBhy4cQy7Jz20NpMygczOkv.jpg" alt="" loading="eager">
+    <img src="https://image.tmdb.org/t/p/w500/ptpr0kGAckfQkJeJIt8st5dglvd.jpg" alt="" loading="eager">
+    <img src="https://image.tmdb.org/t/p/w500/qNBAXBIQlnOThrVvA6mA2B5ggV6.jpg" alt="" loading="eager">
+  </aside>
   <div class="app-shell">
     <header class="app-header">
       <div class="brand">
+        <img class="brand-mark" src="/static/favicon.svg" alt="" aria-hidden="true">
+        <div class="brand-copy">
         <h1 id="app-title" class="app-title">فيلم السهره</h1>
         <p id="app-tagline" class="app-tagline">مزاجك إيه الليلة؟</p>
+        </div>
       </div>
       <div class="header-actions">
-        <button type="button" id="saved-toggle" class="btn btn-ghost" aria-expanded="false" aria-controls="saved-panel">
+        <button type="button" id="saved-toggle" class="btn btn-ghost saved-toggle" aria-expanded="false" aria-controls="saved-panel">
           المحفوظات (0)
         </button>
         <button type="button" id="lang-toggle" class="btn btn-ghost lang-toggle" aria-label="Switch language">
@@ -29,8 +49,24 @@
     </header>
 
     <main id="main-content">
+      <section class="hero-intro" aria-labelledby="hero-title">
+        <div class="hero-copy-block">
+          <p id="hero-kicker" class="hero-kicker">اختار سهرتك</p>
+          <h2 id="hero-title" class="hero-title">الليلة فيلمها عليك.</h2>
+          <p id="hero-copy" class="hero-copy">مزاج واحد أو اسم عجبك... وإحنا نكمّل الباقي.</p>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <div class="hero-orbit hero-orbit--one"></div>
+          <div class="hero-orbit hero-orbit--two"></div>
+          <div class="hero-ticket"><span class="ticket-label">TONIGHT</span><span class="ticket-star">✳</span><span class="ticket-caption">YOUR<br>OWN<br>STORY</span></div>
+          <span class="hero-spark hero-spark--one">✦</span>
+          <span class="hero-spark hero-spark--two">✧</span>
+        </div>
+      </section>
+
       <!-- Mode toggle -->
-      <section class="panel" aria-label="Search mode">
+      <section class="panel mode-panel" aria-label="Search mode">
+        <p class="panel-kicker" id="mode-kicker">ابدأ من هنا</p>
         <div class="segmented" role="tablist" id="mode-tablist">
           <button
             type="button"
@@ -56,8 +92,11 @@
       </section>
 
       <!-- Type selector (shared) -->
-      <section class="panel">
-        <h2 id="type-heading" class="section-label">عايز تتفرج على إيه؟</h2>
+      <section class="panel type-panel">
+        <div class="section-head">
+          <h2 id="type-heading" class="section-label">عايز تتفرج على إيه؟</h2>
+          <span class="step-mark" aria-hidden="true">01</span>
+        </div>
         <div class="segmented" role="radiogroup" aria-labelledby="type-heading" id="type-group">
           <button type="button" class="seg-btn is-active" data-type="movie" aria-pressed="true">فيلم</button>
           <button type="button" class="seg-btn" data-type="tv" aria-pressed="false">مسلسل</button>
@@ -66,11 +105,12 @@
       </section>
 
       <!-- Mood mode panel -->
-      <section id="mood-panel" class="panel">
+      <section id="mood-panel" class="panel mood-panel">
         <div class="section-head">
-          <h2 id="mood-heading" class="section-label">اختار مزاجك (من ١ لـ ٣)</h2>
+          <h2 id="mood-heading" class="section-label">اختار مزاجك (من 1 لـ 3)</h2>
           <span id="mood-limit-note" class="hint-text" role="status" aria-live="polite"></span>
         </div>
+        <p id="mood-subtitle" class="panel-helper">اختار اللي حاسس بيه دلوقتي — ينفع تختار أكتر من واحد.</p>
         <div id="mood-chips" class="chip-grid" role="group" aria-labelledby="mood-heading"></div>
       </section>
 
@@ -100,7 +140,7 @@
       </section>
 
       <!-- Collapsible filters -->
-      <section id="filters-panel" class="panel">
+      <section id="filters-panel" class="panel filters-panel">
         <details id="filters-details" class="filters-details">
           <summary id="filters-summary" class="filters-summary">
             <span id="filters-label">فلاتر اختيارية</span>
@@ -108,6 +148,21 @@
           </summary>
 
           <div class="filters-body">
+            <div id="actor-panel" class="filter-group actor-filter-group">
+              <label id="actor-label" class="filter-label" for="actor-input">اختار ممثل بتحبه</label>
+              <div class="actor-filter-control">
+                <div class="combobox-wrap">
+                  <input type="search" id="actor-input" class="text-input" role="combobox" autocomplete="off" aria-autocomplete="list" aria-expanded="false" aria-controls="actor-listbox" aria-activedescendant="" placeholder="اكتب اسم الممثل">
+                  <ul id="actor-listbox" class="suggestions-list is-hidden" role="listbox" aria-labelledby="actor-label"></ul>
+                </div>
+                <p id="actor-hint" class="hint-text is-hidden" role="status" aria-live="polite"></p>
+                <div id="chosen-actor-chip" class="chosen-chip is-hidden">
+                  <span id="chosen-actor-label" class="chosen-label"></span>
+                  <button type="button" id="clear-actor-btn" class="clear-chip-btn" aria-label="Clear selected actor">&times;</button>
+                </div>
+              </div>
+            </div>
+
             <!-- Time available (movies only) -->
             <div id="time-filter-group" class="filter-group">
               <div class="section-head">
@@ -116,9 +171,19 @@
               </div>
               <div id="time-options" class="chip-row" role="group" aria-labelledby="time-label">
                 <button type="button" class="chip is-active" data-time="" aria-pressed="true">أي وقت</button>
-                <button type="button" class="chip" data-time="short" aria-pressed="false">قصير (≤ ١٠٠ د)</button>
-                <button type="button" class="chip" data-time="medium" aria-pressed="false">متوسط (١٠١–١٤٠ د)</button>
-                <button type="button" class="chip" data-time="long" aria-pressed="false">طويل (&gt; ١٤٠ د)</button>
+                <button type="button" class="chip" data-time="short" aria-pressed="false">قصير (≤ 100 د)</button>
+                <button type="button" class="chip" data-time="medium" aria-pressed="false">متوسط (101–140 د)</button>
+                <button type="button" class="chip" data-time="long" aria-pressed="false">طويل (&gt; 140 د)</button>
+              </div>
+            </div>
+
+            <div class="filter-group">
+              <label id="age-18-label" class="filter-label">التصنيف العمري</label>
+              <div>
+                <div id="age-18-options" class="chip-row" role="group" aria-labelledby="age-18-label">
+                  <button type="button" id="age-18-toggle" class="chip" aria-pressed="false">18+ فقط</button>
+                </div>
+                <p id="age-18-note" class="hint-text">أفلام R وما فوق، ومسلسلات TV-MA (تصنيف الولايات المتحدة)</p>
               </div>
             </div>
 
@@ -138,8 +203,8 @@
               <label id="era-label" class="filter-label">الفترة</label>
               <div id="era-options" class="chip-row" role="group" aria-labelledby="era-label">
                 <button type="button" class="chip is-active" data-era="any" aria-pressed="true">أي وقت</button>
-                <button type="button" class="chip" data-era="recent" aria-pressed="false">حديث (٢٠٠٠+)</button>
-                <button type="button" class="chip" data-era="old" aria-pressed="false">قديم (قبل ٢٠٠٠)</button>
+                <button type="button" class="chip" data-era="recent" aria-pressed="false">حديث (2000+)</button>
+                <button type="button" class="chip" data-era="old" aria-pressed="false">قديم (قبل 2000)</button>
               </div>
             </div>
 
@@ -171,7 +236,7 @@
       <!-- Primary actions -->
       <section id="actions-panel" class="actions-bar">
         <button type="button" id="find-btn" class="btn btn-primary">دوّر لي</button>
-        <button type="button" id="surprise-btn" class="btn btn-secondary">فاجئني</button>
+        <button type="button" id="surprise-btn" class="btn btn-secondary btn-surprise">فاجئني</button>
       </section>
 
       <!-- Status & results -->
@@ -205,8 +270,9 @@
         بدون حسابات — مفيش أي بيانات بتتخزن على السيرفر، وقائمتك المحفوظة بتفضل في متصفحك بس.
       </p>
       <div class="tmdb-credits">
-        <a href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer" class="tmdb-link">
-          <img src="/static/tmdb-logo.svg" alt="TMDB" class="tmdb-logo" width="64" height="28">
+        <a href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer" class="tmdb-link" aria-label="TMDB">
+          <span id="tmdb-logo-fallback" class="tmdb-logo-fallback" aria-hidden="true">TMDB</span>
+          <img id="tmdb-logo" src="https://www.themoviedb.org/assets/2/v4/logos/408x161-powered-by-rectangle-green-bb4301c10ddc749b4e79463811a68afebeae66ef43d17bcfd8ff0e60ded7ce99.png" alt="" class="tmdb-logo is-hidden" width="64" height="25" referrerpolicy="no-referrer">
         </a>
         <p class="tmdb-disclaimer">
           This product uses the TMDB API but is not endorsed or certified by TMDB.

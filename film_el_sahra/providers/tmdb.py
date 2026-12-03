@@ -84,6 +84,7 @@ class MediaItem:
     overview: str
     original_language: str
     genre_ids: tuple[int, ...]
+    imdb_id: str | None = None
 
     @property
     def key(self) -> str:
@@ -453,18 +454,21 @@ class TMDBProvider:
             return []
         selected = list(items[:limit])
         outcomes = await asyncio.gather(
-            *(self._original_poster(item) for item in selected),
+            *(self._original_metadata(item) for item in selected),
             return_exceptions=True,
         )
         replacements: dict[str, MediaItem] = {}
         for item, outcome in zip(selected, outcomes):
-            poster_path = (
-                outcome if isinstance(outcome, str) else item.poster_path
+            poster_path, imdb_id = (
+                outcome
+                if isinstance(outcome, tuple)
+                else (item.poster_path, item.imdb_id)
             )
             replacements[item.key] = replace(
                 item,
                 title=item.original_title or item.title,
                 poster_path=poster_path,
+                imdb_id=imdb_id or item.imdb_id,
             )
         return [replacements.get(item.key, item) for item in items]
 
@@ -586,32 +590,45 @@ class TMDBProvider:
         title = _as_str(payload.get("title") or payload.get("name"))
         return title, _as_str(payload.get("overview"))
 
-    async def _original_poster(self, item: MediaItem) -> str | None:
-        """Choose a poster tagged in the original language, then language-free."""
+    async def _original_metadata(
+        self, item: MediaItem
+    ) -> tuple[str | None, str | None]:
+        """Fetch a preferred poster and validated IMDb ID in one request."""
 
         language = item.original_language
-        if not language or not re.fullmatch(r"[a-z]{2}", language):
-            return item.poster_path
+        valid_language = bool(re.fullmatch(r"[a-z]{2}", language))
+        query: dict[str, Any] = {
+            "append_to_response": "images,external_ids",
+        }
+        if valid_language:
+            query["include_image_language"] = f"{language},null"
         payload = await self._get(
-            f"/{item.media_type}/{item.tmdb_id}/images",
-            {"include_image_language": f"{language},null"},
-            language,
+            f"/{item.media_type}/{item.tmdb_id}",
+            query,
+            language if valid_language else DEFAULT_LANGUAGE,
         )
-        posters = payload.get("posters")
+        external_ids = payload.get("external_ids")
+        imdb_id = (
+            _valid_imdb_id(external_ids.get("imdb_id"))
+            if isinstance(external_ids, Mapping)
+            else None
+        )
+        images = payload.get("images")
+        posters = images.get("posters") if isinstance(images, Mapping) else None
         if not isinstance(posters, list):
-            return item.poster_path
+            return item.poster_path, imdb_id
         valid = [poster for poster in posters if isinstance(poster, Mapping)]
         preferred = next(
             (
                 path
                 for poster in valid
-                if poster.get("iso_639_1") == language
+                if valid_language and poster.get("iso_639_1") == language
                 and (path := _poster_path(poster.get("file_path")))
             ),
             None,
         )
         if preferred:
-            return preferred
+            return preferred, imdb_id
         neutral = next(
             (
                 path
@@ -621,7 +638,7 @@ class TMDBProvider:
             ),
             None,
         )
-        return neutral or item.poster_path
+        return neutral or item.poster_path, imdb_id
 
 
 # -- payload helpers -----------------------------------------------------
@@ -629,6 +646,12 @@ class TMDBProvider:
 
 def _as_str(value: Any) -> str:
     return value.strip() if isinstance(value, str) else ""
+
+
+def _valid_imdb_id(value: Any) -> str | None:
+    """Accept a title ID only; never allow external data to become a URL."""
+
+    return value if isinstance(value, str) and re.fullmatch(r"tt[0-9]{7,12}", value) else None
 
 
 def _as_int(value: Any) -> int:

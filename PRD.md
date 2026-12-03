@@ -70,6 +70,7 @@ Each of the 5 cards shows:
 
 - Poster (prefer a poster in the title's original language, then language-neutral artwork; with a placeholder if missing)
 - Original-language title regardless of the interface language, plus year, rating, and type badge (Movie / TV)
+- Clicking the poster or title opens that title's IMDb page; if TMDB has no IMDb ID, open IMDb title search for the title and year.
 - Short overview (Arabic if available, otherwise English fallback)
 - Genres
 - One-line "why this matches" (your mood, or the title you liked in same-vibe mode)

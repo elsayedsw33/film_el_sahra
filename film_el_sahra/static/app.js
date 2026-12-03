@@ -560,9 +560,18 @@
     els.statusBox.classList.remove("is-hidden");
   }
 
+  function imdbUrlForCard(card) {
+    if (typeof card.imdb_id === "string" && /^tt[0-9]{7,12}$/.test(card.imdb_id)) {
+      return "https://www.imdb.com/title/" + card.imdb_id + "/";
+    }
+    var query = (card.title || "") + (card.year ? " " + String(card.year) : "");
+    return "https://www.imdb.com/find/?q=" + encodeURIComponent(query.trim());
+  }
+
   function buildCardElement(card) {
     var article = document.createElement("article");
     article.className = "media-card";
+    var imdbUrl = imdbUrlForCard(card);
 
     var posterWrap = document.createElement("div");
     posterWrap.className = "card-poster-wrap";
@@ -579,6 +588,13 @@
       ph.textContent = t("noPoster");
       posterWrap.appendChild(ph);
     }
+    var posterLink = document.createElement("a");
+    posterLink.className = "card-poster-link";
+    posterLink.href = imdbUrl;
+    posterLink.target = "_blank";
+    posterLink.rel = "noopener noreferrer";
+    posterLink.setAttribute("aria-label", "IMDb: " + (card.title || ""));
+    posterLink.appendChild(posterWrap);
 
     var body = document.createElement("div");
     body.className = "card-body";
@@ -589,10 +605,16 @@
     titleEl.className = "card-title";
     titleEl.dir = "auto";
     titleEl.textContent = card.title || "";
+    var titleLink = document.createElement("a");
+    titleLink.className = "card-title-link";
+    titleLink.href = imdbUrl;
+    titleLink.target = "_blank";
+    titleLink.rel = "noopener noreferrer";
+    titleLink.appendChild(titleEl);
     var badge = document.createElement("span");
     badge.className = "card-badge";
     badge.textContent = card.media_type === "tv" ? t("badgeTv") : t("badgeMovie");
-    top.appendChild(titleEl);
+    top.appendChild(titleLink);
     top.appendChild(badge);
 
     var meta = document.createElement("div");
@@ -649,7 +671,7 @@
     cardActions.appendChild(saveBtn);
     body.appendChild(cardActions);
 
-    article.appendChild(posterWrap);
+    article.appendChild(posterLink);
     article.appendChild(body);
     return article;
   }

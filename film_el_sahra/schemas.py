@@ -165,6 +165,7 @@ class Card(BaseModel):
     year: int | None = None
     rating: float
     poster_url: str | None = None
+    imdb_id: str | None = None
     overview: str
     genres: list[str]
     why: str

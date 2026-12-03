@@ -606,6 +606,7 @@ async def _card_payload(
                 year=item.year,
                 rating=round(item.rating, 1),
                 poster_url=presentation.poster_url,
+                imdb_id=presentation.imdb_id,
                 overview=item.overview,
                 genres=_genre_names(item, maps),
                 why=why_for(entry, item, maps),

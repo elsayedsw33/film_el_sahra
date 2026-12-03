@@ -58,7 +58,7 @@ Keep `ENABLE_DOCS` unset in production. Do not add `--proxy-headers --forwarded-
 
 Render's [`PYTHON_VERSION` setting](https://render.com/docs/python-version) requires a full patch version; the repository's `.python-version` file can use `3.14` and lets Render select the latest patch.
 
-The Arabic interface uses Baloo Bhaijaan 2, with an English LTR toggle. Film and series titles stay in their original language regardless of the interface language; cards prefer TMDB posters in that language. The poster gallery background and recommendation cards use TMDB artwork.
+The Arabic interface uses Baloo Bhaijaan 2, with an English LTR toggle. Film and series titles stay in their original language regardless of the interface language; cards prefer TMDB posters in that language, and their poster/title links open IMDb. The poster gallery background and recommendation cards use TMDB artwork.
 
 After deployment, manually verify movie, TV, and Both recommendations, both recommendation modes, the actor and 18+ filters, saved titles, and Arabic/English layout on a phone. Configure an UptimeRobot monitor for `/health` and enable an alert.
 

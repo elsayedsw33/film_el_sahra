@@ -120,7 +120,7 @@ These are the answers agreed during planning. Items 1-5, 13, 14 and 15 are devia
 - One process-wide dict with a lock; each entry stores the value plus an expiry timestamp.
 - Hard cap of 500 entries, enforced on every write. Insertion order is tracked in an `OrderedDict`; when a write would exceed the cap, the oldest inserted entry is evicted first. Expired entries are dropped on read. A 512 MB free instance therefore cannot be pushed into a memory problem by a client cycling query strings.
 - Key: HTTP path, every query parameter in sorted order, and `language`. Different languages must not share an entry, because TMDB returns localized `title` and `overview` fields.
-- Card and autocomplete presentation uses the TMDB original title and fetches poster images by the item's `original_language`, preferring a matching poster and then a language-neutral one. These image payloads use the same cache and one-hour TTL.
+- Card and autocomplete presentation uses the TMDB original title and fetches original-language posters plus `external_ids` via one details request, preferring a matching poster and then a language-neutral one. These payloads use the same cache and one-hour TTL. Card IMDb IDs are accepted only in the `tt` plus digits format.
 - TTL: 1 hour for everything, per the PRD. Restarts clear the cache; on Render free tier that also means one cold cache per deploy or spin-up.
 - The cache stores parsed provider payloads, never raw request objects, so a cached entry can never carry the API key.
 - Genre lists are the one thing that would benefit from a longer TTL; keeping them at 1 hour keeps the rule simple and still costs two calls per hour.

@@ -214,12 +214,15 @@ button { color: inherit; }
 .media-card { min-width: 0; display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 17px; padding: 13px; overflow: hidden; border: 1px solid rgba(214,219,255,.13); border-radius: 21px; background: rgba(24, 28, 46, .95); box-shadow: 0 12px 34px rgba(0,0,0,.22); transition: transform .2s ease, border-color .2s ease; }
 .media-card:hover { transform: translateY(-3px); border-color: rgba(255,209,102,.38); }
 .card-poster-wrap { position: relative; width: 112px; min-height: 168px; aspect-ratio: 2 / 3; overflow: hidden; display: grid; place-items: center; border-radius: 14px; background: linear-gradient(145deg, #46416f, #d07676 52%, #f0bd69); }
+.card-poster-link { display: block; width: 100%; align-self: start; border-radius: 14px; }
 .card-poster-wrap::after { content: ""; position: absolute; inset: 50% 0 0; background: linear-gradient(transparent, rgba(12,13,25,.62)); pointer-events: none; }
 .card-poster { width: 100%; height: 100%; position: absolute; inset: 0; object-fit: cover; display: block; }
 .poster-placeholder { position: relative; z-index: 1; padding: 10px; color: #fff9f1; font-size: .82rem; font-weight: 700; text-align: center; text-shadow: 0 2px 8px #222; }
 .card-body { min-width: 0; display: flex; flex-direction: column; gap: 7px; }
 .card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .card-title { min-width: 0; margin: 0; font-size: 1.25rem; font-weight: 800; line-height: 1.2; }
+.card-title-link { color: inherit; text-decoration: none; }
+.card-title-link:hover { color: var(--gold); }
 .card-badge { flex: 0 0 auto; padding: 3px 10px; border: 1px solid rgba(255,209,102,.25); border-radius: 999px; background: rgba(255,209,102,.1); color: var(--gold); font-size: .76rem; font-weight: 700; }
 .card-meta { display: flex; flex-wrap: wrap; gap: 10px; color: var(--text-muted); font-size: .87rem; }
 .card-rating { color: var(--gold); font-weight: 800; }

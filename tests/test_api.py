@@ -31,6 +31,7 @@ CARD_FIELDS = {
     "year",
     "rating",
     "poster_url",
+    "imdb_id",
     "overview",
     "genres",
     "why",
